@@ -147,11 +147,15 @@ class StackedSlotCable:
         target_current: float,
         temperature: float,
         field: float,
-        margin: float = 0.20,
+        margin: float = 0.0,
         slot_candidates: tuple[int, ...] = (4, 6, 8),
         **kwargs,
     ) -> "StackedSlotCable":
-        """Select the smallest geometrically valid cable meeting a current margin."""
+        """Select the smallest valid cable whose Ic meets the specified current margin."""
+        if target_current <= 0.0:
+            raise ValueError("target_current must be positive")
+        if margin < 0.0:
+            raise ValueError("margin must be non-negative")
         required_ic = target_current * (1.0 + margin)
         candidates = []
         for n_slots in slot_candidates:

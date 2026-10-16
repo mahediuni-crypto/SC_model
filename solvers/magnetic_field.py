@@ -50,6 +50,25 @@ class BFieldSolver:
             Bz_tot += bz
         return Br_tot, Bz_tot
 
+    def field_at_points(
+        self,
+        r: np.ndarray,
+        z: np.ndarray,
+        exclude_turn_index: int | None = None,
+        filament_grid_size: int = 3,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Evaluate solenoid field at points, optionally excluding their own turn."""
+        R, Z = np.broadcast_arrays(np.asarray(r, dtype=float), np.asarray(z, dtype=float))
+        Br = np.zeros_like(R)
+        Bz = np.zeros_like(Z)
+        for turn_index, turn in enumerate(self.sol.layers):
+            if turn_index == exclude_turn_index:
+                continue
+            turn_br, turn_bz = self._turn_field(turn, R, Z, n_side=filament_grid_size)
+            Br += turn_br
+            Bz += turn_bz
+        return Br, Bz
+
     def compute(
         self,
         r_max: float = None,

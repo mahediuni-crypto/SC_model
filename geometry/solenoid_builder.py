@@ -157,13 +157,15 @@ class SolenoidBuilder:
         R = np.array([[eval_r]])
         Z = np.array([[eval_z]])
 
-        total_b = 0.0
+        total_br = 0.0
+        total_bz = 0.0
         for lay in sol.layers:
             current_val = lay.current if current is None else current
             for r_f, z_f, I_f in SolenoidBuilder._turn_filament_grid(lay, current_val, n_side=9):
                 br, bz = field_solver._loop_field(r_f, z_f, I_f, R, Z)
-                total_b += np.hypot(br[0, 0], bz[0, 0])
-        return float(total_b)
+            total_br += br[0, 0]
+            total_bz += bz[0, 0]
+        return float(np.hypot(total_br, total_bz))
 
     @staticmethod
     def _design_sweep_rows(
@@ -205,6 +207,9 @@ class SolenoidBuilder:
                     field_solver = BFieldSolver(sol)
                     field_sol = field_solver.compute(r_max=sol.r_outer * 2.0, z_max=sol_height * 0.75, nr=120, nz=180, filament_grid_size=9)
                     field_value = float(np.nanmax(np.nan_to_num(field_sol.Bmag, nan=0.0)))
+                elif metric == "peak_conductor":
+                    from solvers.conductor_field import ConductorFieldSolver
+                    field_value = ConductorFieldSolver(sol).compute_innermost_turn().peak.Bmag_T
                 else:
                     field_value = SolenoidBuilder._peak_field_at_innermost_turn(sol, current=current)
                 rows.append({
@@ -244,8 +249,8 @@ class SolenoidBuilder:
         current_eff = float(current)
         r_inner_eff = float(r_inner)
 
-        if metric not in {"peak_inner_turn", "center", "peak"}:
-            raise ValueError("metric must be 'peak_inner_turn', 'center', or 'peak'")
+        if metric not in {"peak_inner_turn", "peak_conductor", "center", "peak"}:
+            raise ValueError("metric must be 'peak_inner_turn', 'peak_conductor', 'center', or 'peak'")
 
         def build_and_eval(n_radial: int, n_axial: int, current_value: float, r_value: float) -> tuple[Solenoid, float]:
             sol_height = min(float(height), n_axial * d)
@@ -268,6 +273,10 @@ class SolenoidBuilder:
                 field_sol = field_solver.compute(r_max=sol.r_outer * 2.0, z_max=sol_height * 0.75, nr=120, nz=180, filament_grid_size=9)
                 field_value = float(np.nanmax(np.nan_to_num(field_sol.Bmag, nan=0.0)))
                 return sol, field_value
+            if metric == "peak_conductor":
+                from solvers.conductor_field import ConductorFieldSolver
+                field_value = ConductorFieldSolver(sol).compute_innermost_turn().peak.Bmag_T
+                return sol, field_value
             field_value = SolenoidBuilder._peak_field_at_innermost_turn(sol, current=current_value)
             return sol, field_value
 
@@ -278,14 +287,16 @@ class SolenoidBuilder:
             print(f"{row['n_radial']:>3} {row['n_axial']:>3} {row['turns']:>6} {row['r_outer_m']:>8.4f} {row['height_m']:>9.3f} {row['peak_field_T']:>10.3f} {row['NI_MAt']:>9.3f} {row['delta_target_T']:>9.3f}")
 
         if fixed_current:
-            meeting_rows = [row for row in sweep_rows if row["peak_field_T"] >= B_target]
-            if meeting_rows:
-                best_row = min(
-                    meeting_rows,
-                    key=lambda row: (row["peak_field_T"], row["turns"]),
+            below_limit_rows = [row for row in sweep_rows if row["peak_field_T"] <= B_target]
+            if below_limit_rows:
+                best_row = max(
+                    below_limit_rows,
+                    key=lambda row: (row["peak_field_T"], -row["turns"]),
                 )
             else:
-                best_row = max(sweep_rows, key=lambda row: row["peak_field_T"])
+                best_row = min(sweep_rows, key=lambda row: row["delta_target_T"])
+                print("Warning: no fixed-current geometry stays below the peak-field limit; "
+                      "selecting the closest available candidate.")
             best_sol = SolenoidBuilder._build_from_counts(
                 cable=cable,
                 r_inner=r_inner_eff,
@@ -295,6 +306,9 @@ class SolenoidBuilder:
                 n_axial=best_row["n_axial"],
             )
             best_field = best_row["peak_field_T"]
+            if abs(best_field - B_target) > tol * max(abs(B_target), 1.0):
+                print(f"No discrete geometry falls within the requested field tolerance; "
+                      f"selected closest non-exceeding field {best_field:.6f} T.")
             print(f"\nSelected fixed-current design: Nr={best_sol.n_radial}, Nz={best_sol.n_axial}, turns={best_sol.total_turns}, Bpeak={best_field:.3f} T")
             return TargetFieldSolution(
                 solenoid=best_sol,

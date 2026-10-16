@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List
 import numpy as np
+from scipy.special import xlogy
 
-from data.coils import Solenoid, PancakeLayer
-from solvers.magnetic_field import BFieldSolver
+from data.materials import HTSTape
+from geometry.double_pancake import DoublePancake
+from solvers.conductor_field import ConductorFieldSolution
 from utils.constants import MU0
 
 
@@ -147,4 +149,95 @@ class ACLossSolver:
             ramp_rate_A_per_s=ramp_rate_A_per_s,
             temperature_K=temperature_K,
             turns=turn_losses,
+        )
+
+
+@dataclass(frozen=True)
+class DoublePancakeACLossSolution:
+    """Transport-current hysteresis loss for one assumed charge/discharge cycle."""
+
+    operating_current_A: float
+    ramp_rate_A_per_s: float
+    temperature_K: float
+    cycle_period_s: float
+    energy_per_cycle_J: float
+    average_power_W: float
+    minimum_local_Ic_A: float
+    loss_model: str = "Norris thin-strip transport-current hysteresis"
+
+
+class DoublePancakeACLossSolver:
+    """Estimate tape transport hysteresis from sampled local field and Ic(B,T).
+
+    This is a Norris-model transport-current estimate. It excludes magnetization
+    loss from the externally ramped field, copper/jacket eddy loss, coupling loss,
+    and current-transfer loss; results are therefore a lower-bound loss estimate.
+    """
+
+    def __init__(
+        self,
+        double_pancake: DoublePancake,
+        field: ConductorFieldSolution,
+        tape: HTSTape,
+    ):
+        self.double_pancake = double_pancake
+        self.field = field
+        self.tape = tape
+
+    @staticmethod
+    def norris_strip_loss_per_length(I_peak_A: float, Ic_A: float) -> float:
+        """Full-cycle Norris loss in J/m for an isolated thin strip."""
+        if Ic_A <= 0.0:
+            raise ValueError("Ic_A must be positive")
+        ratio = abs(I_peak_A) / Ic_A
+        if ratio >= 1.0:
+            raise ValueError("Tape operating current must remain below local Ic")
+        bracket = (
+            xlogy(1.0 - ratio, 1.0 - ratio)
+            + (1.0 + ratio) * np.log1p(ratio)
+            - ratio * ratio
+        )
+        return float(MU0 * Ic_A * Ic_A / np.pi * bracket)
+
+    def compute(
+        self,
+        operating_current_A: float,
+        ramp_rate_A_per_s: float,
+        temperature_K: float,
+        tapes_per_stack: int,
+    ) -> DoublePancakeACLossSolution:
+        if operating_current_A <= 0.0 or ramp_rate_A_per_s <= 0.0:
+            raise ValueError("Operating current and ramp rate must be positive")
+        if tapes_per_stack <= 0:
+            raise ValueError("tapes_per_stack must be positive")
+        cable = self.double_pancake.solenoid.cable
+        total_tapes = cable.N_slots * tapes_per_stack
+        tape_current = operating_current_A / total_tapes
+        samples_by_turn_stack: dict[tuple[int, int], list] = {}
+        for sample in self.field.samples:
+            key = (sample.turn_index, sample.stack_index)
+            samples_by_turn_stack.setdefault(key, []).append(sample)
+
+        total_energy = 0.0
+        minimum_ic = np.inf
+        for (turn_index, stack_index), samples in samples_by_turn_stack.items():
+            turn = self.double_pancake.solenoid.layers[turn_index]
+            tape_weight = tapes_per_stack / len(samples)
+            tape_length = 2.0 * np.pi * turn.r_center
+            for sample in samples:
+                ic_local = self.tape.critical_current(temperature_K, sample.Bmag_T)
+                minimum_ic = min(minimum_ic, ic_local)
+                loss_per_length = self.norris_strip_loss_per_length(tape_current, ic_local)
+                total_energy += loss_per_length * tape_weight * tape_length
+
+        cycle_period = 2.0 * operating_current_A / ramp_rate_A_per_s
+        average_power = total_energy / cycle_period
+        return DoublePancakeACLossSolution(
+            operating_current_A=operating_current_A,
+            ramp_rate_A_per_s=ramp_rate_A_per_s,
+            temperature_K=temperature_K,
+            cycle_period_s=cycle_period,
+            energy_per_cycle_J=float(total_energy),
+            average_power_W=float(average_power),
+            minimum_local_Ic_A=float(minimum_ic),
         )
