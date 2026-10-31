@@ -10,7 +10,7 @@ from data.coils import Solenoid
 
 
 @dataclass(frozen=True)
-class DoublePancake:
+class  DoublePancake:
     """Two adjacent axial winding rows straddling a solenoid's equatorial plane."""
 
     solenoid: Solenoid

@@ -106,7 +106,7 @@ class StackedSlotCable:
         half_radial = 0.5 * self.stack.height
         half_tangential = 0.5 * self.stack.width
         for cx, cy, theta in self.stack_geometry:
-            radial_center = cx**2 + cy**2
+            radial_center = np.hypot(cx, cy)
             if radial_center - half_radial < self.helium_radius - 1e-12:
                 return False
             if radial_center + half_radial > self.jacket_inner_radius + 1e-12:

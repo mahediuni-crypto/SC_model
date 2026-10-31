@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from data.coils import Solenoid
 from data.solutions import InductanceSolution
 from utils.constants import MU0
-from magnetic_field import BFieldSolver #We use the premade geometry
+from solvers.magnetic_field import BFieldSolver
 
 
 class InductanceSolver:

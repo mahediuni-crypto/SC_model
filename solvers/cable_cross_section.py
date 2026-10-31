@@ -33,39 +33,28 @@ class CableCrossSectionFieldSolver:
         """Return (x, y, current) filaments for all oriented rectangular stacks."""
         n = self.filament_grid_size
         stack_current = current / self.cable.N_slots
-        filament_current = stack_current / (n * n) # Plus simple et direct !
-        
+        filament_current = stack_current / (n * n)
+
         filaments = []
-        R_slot = self.cable.slot_radius
         w_cell = self.cable.stack.width / n
         h_cell = self.cable.stack.height / n
 
-        for idx in range(self.cable.N_slots):
-            angle = 2 * np.pi * idx / self.cable.N_slots
-            cos_a = np.cos(angle)
-            sin_a = np.sin(angle)
-            
+        for cx, cy, angle in self.cable.stack_geometry:
+            radial = np.array([np.cos(angle), np.sin(angle)])
+            tangential = np.array([-np.sin(angle), np.cos(angle)])
             for jdx in range(n * n):
                 line_rec = jdx // n
                 column_rec = jdx % n
-                
-                # Grille locale du slot centrée sur 0,0
+
                 x_c = w_cell/2 + column_rec * w_cell - self.cable.stack.width/2
                 y_c = h_cell/2 + line_rec * h_cell - self.cable.stack.height/2
-                
-                # Dans ce code d'origine: Height = Radial, Width = Tangential
-                # Décalage radial (R_slot) appliqué sur l'axe correspondant à la hauteur
-                x_local = x_c
-                y_local = R_slot + y_c
-                
-                # Rotation 2D standard
-                x_global = x_local * cos_a - y_local * sin_a
-                y_global = x_local * sin_a + y_local * cos_a
-                
-                filaments.append((x_global, y_global, filament_current))
-                
+
+                point = np.array([cx, cy]) + y_c * radial + x_c * tangential
+                filaments.append((point[0], point[1], filament_current))
+
         return filaments
 
+    @staticmethod
     def _field_from_filaments(
         x: float,
         y: float,
@@ -94,7 +83,7 @@ class CableCrossSectionFieldSolver:
 
     def compute(self, current: float) -> list[StackField]:
         """Compute center and inner-edge fields for every radial stack."""
-        filaments = self._filaments(current)
+        filaments = np.asarray(self._filaments(current), dtype=float)
         results = []
         half_radial = 0.5 * self.cable.stack.height
 
