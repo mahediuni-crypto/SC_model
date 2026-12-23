@@ -135,10 +135,29 @@ class StackedSlotCable:
         """Helium area in the central channel."""
         return np.pi * self.helium_radius**2
 
-    def critical_current(self, temperature: float, field: float) -> float:
-        """Estimate total cable Ic from the Hermes tape model."""
-        tape_ic = self.stack.tape.critical_current(temperature, field)
+    def critical_current(self, temperature: float | np.ndarray, field: float | np.ndarray, model: str | None = None) -> float | np.ndarray:
+        """Estimate total cable Ic from the tape critical-current model."""
+        tape_ic = self.stack.tape.critical_current(temperature, field, model=model)
         return self.N_slots * self.stack.N_tapes * tape_ic
+
+    def current_sharing_temperature(
+        self,
+        field: float | np.ndarray,
+        current: float | np.ndarray,
+    ) -> float | np.ndarray:
+        """Return cable current-sharing temperature T_cs(B, I) assuming equal sharing."""
+        total_tapes = self.N_slots * self.stack.N_tapes
+        return self.stack.tape.current_sharing_temperature(field, np.asarray(current, dtype=float) / total_tapes)
+
+    def temperature_margin(
+        self,
+        temperature: float | np.ndarray,
+        field: float | np.ndarray,
+        current: float | np.ndarray,
+    ) -> float | np.ndarray:
+        """Return cable temperature margin delta_T_cs = T_cs(B, I) - T in kelvin."""
+        total_tapes = self.N_slots * self.stack.N_tapes
+        return self.stack.tape.temperature_margin(temperature, field, np.asarray(current, dtype=float) / total_tapes)
 
     @classmethod
     def sized_for_current(
