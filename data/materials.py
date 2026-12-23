@@ -43,7 +43,38 @@ HERMES_ANALYTICAL_FIT = {
 
 # Cryogenic normal-metal reference properties (course specification: Cu RRR=100, SS jacket).
 COPPER_DEFAULT_RRR = 100.0
+COPPER_DENSITY_KG_M3 = 8960.0
+LORENZ_NUMBER_W_OHM_K2 = 2.44e-8
 STAINLESS_STEEL_RESISTIVITY_OHM_M = 5.2e-7  # 316LN cryogenic electrical resistivity (~4-50 K)
+
+
+def copper_specific_heat(temperature_K: float | np.ndarray) -> float | np.ndarray:
+    """NIST cryogenic OFHC copper specific heat cp(T) [J/(kg*K)] for 4 <= T <= 300 K."""
+    is_scalar = np.ndim(temperature_K) == 0
+    T = np.asarray(temperature_K, dtype=float)
+    if np.any(T <= 0.0):
+        raise ValueError("temperature_K must be positive")
+    T_clamped = np.clip(T, 4.0, 300.0)
+    lt = np.log10(T_clamped)
+    coeffs = (-1.91844, -0.15973, 8.61013, -18.996, 21.9661, -12.7328, 3.54322, -0.3797)
+    log_cp = np.zeros_like(lt, dtype=float)
+    for power, coeff in enumerate(coeffs):
+        log_cp = log_cp + coeff * (lt ** power)
+    cp = 10.0 ** log_cp
+    return float(cp) if is_scalar else cp
+
+
+def copper_thermal_conductivity(
+    temperature_K: float | np.ndarray,
+    field_T: float | np.ndarray = 0.0,
+    rrr: float = COPPER_DEFAULT_RRR,
+) -> float | np.ndarray:
+    """Cryogenic copper thermal conductivity k(T, B) [W/(m*K)] via Wiedemann-Franz."""
+    is_scalar = np.ndim(temperature_K) == 0 and np.ndim(field_T) == 0
+    T = np.asarray(temperature_K, dtype=float)
+    rho = np.asarray(copper_resistivity(temperature_K, field_T, rrr=rrr), dtype=float)
+    k_cu = LORENZ_NUMBER_W_OHM_K2 * T / np.maximum(rho, 1e-30)
+    return float(k_cu) if is_scalar else k_cu
 
 
 def copper_resistivity(
