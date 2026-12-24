@@ -164,7 +164,7 @@ class DoublePancakeACLossSolution:
     energy_per_cycle_J: float
     average_power_W: float
     minimum_local_Ic_A: float
-    loss_model: str = "Homogenized-stack hysteresis (Awaji-Kajikawa / Kim trapped-flux return) + Campbell-Wilson coupling + Cu/SS eddy"
+    loss_model: str = "Homogenized-stack hysteresis (2/pi twisted Bean-Kim slab) + Campbell-Wilson coupling + PIT-VIPER Cu/SS transverse eddy"
 
     # Mechanism-resolved integrated energies [J]
     energy_hysteresis_J: float = 0.0
@@ -215,13 +215,17 @@ class DoublePancakeACLossSolver:
     scaling B(r, z, t) = B_ref(r, z) * I(t) / I_ref:
 
       1. HTS homogenized-stack hysteresis (applied external field + transport
-         current): Awaji-Kajikawa virgin-energization slab law on ramp-up, zero
-         during constant-current hold/post-pulse, and history-dependent slab
-         return branch on ramp-down.
-      2. Inter-tape coupling AC loss (Campbell-Wilson model with twist pitch Lp
-         and transverse resistivity rho_perp = k_perp * rho_Cu(T, B)).
-      3. Eddy-current losses in the copper former (inner annulus + slot sectors)
-         and circular stainless-steel jacket.
+         current): Awaji-Kajikawa / Macchiagodena-Savoldi slab law on ramp-up,
+         zero during constant-current hold/post-pulse, and Kim trapped-flux
+         slab return branch on ramp-down, with twist averaging factor 2/pi
+         (Takayasu et al. 2011; Zappatore et al., IEEE TASC 34(5), 4704105,
+         2024; Macchiagodena et al., IEEE TASC 33(5), 5900705, 2023).
+      2. Inter-tape coupling AC loss (Campbell-Wilson / Oomen 2000 model with
+         twist pitch Lp and transverse resistivity rho_perp = k_perp * rho_Cu).
+      3. Transverse-field eddy-current losses (Oomen 2000, Eq. 2.26) in the
+         partitioned copper former (PIT-VIPER architecture, Sanabria et al.,
+         Supercond. Sci. Technol. 37, 115010, 2024) and circular stainless-steel
+         jacket.
 
     All geometry parameters are read dynamically from `double_pancake.solenoid.cable`
     so changing the CICC configuration updates all loss mechanisms automatically.
@@ -237,11 +241,17 @@ class DoublePancakeACLossSolver:
         coupling_shape_factor: float = 2.0,
         copper_rrr: float = COPPER_DEFAULT_RRR,
         steel_resistivity_ohm_m: float = STAINLESS_STEEL_RESISTIVITY_OHM_M,
+        twist_hysteresis_factor: float = 2.0 / np.pi,
+        former_architecture: str = "pit_viper",
     ):
         if twist_pitch_m <= 0.0:
             raise ValueError("twist_pitch_m must be positive")
         if coupling_k_perp <= 0.0 or coupling_shape_factor <= 0.0:
             raise ValueError("coupling parameters must be positive")
+        if twist_hysteresis_factor <= 0.0:
+            raise ValueError("twist_hysteresis_factor must be positive")
+        if former_architecture not in {"pit_viper", "monolithic"}:
+            raise ValueError("former_architecture must be 'pit_viper' or 'monolithic'")
         self.double_pancake = double_pancake
         self.field = field
         self.tape = tape
@@ -250,6 +260,8 @@ class DoublePancakeACLossSolver:
         self.coupling_shape_factor = float(coupling_shape_factor)
         self.copper_rrr = float(copper_rrr)
         self.steel_resistivity_ohm_m = float(steel_resistivity_ohm_m)
+        self.twist_hysteresis_factor = float(twist_hysteresis_factor)
+        self.former_architecture = former_architecture
 
     @staticmethod
     def norris_strip_loss_per_length(I_peak_A: float, Ic_A: float) -> float:
@@ -272,21 +284,18 @@ class DoublePancakeACLossSolver:
         stack_width_m: float,
         stack_height_m: float,
     ) -> float | np.ndarray:
-        """Homogenized-stack full-penetration field Bp [T].
+        """Homogenized-stack slab full-penetration field Bp [T].
 
-        Uses the strip penetration scaling from Awaji et al., IEEE Trans. Appl.
-        Supercond. 25(3), 4601405 (2015), Eq. (2), and Kajikawa, Awaji &
-        Watanabe, arXiv:1405.7765 (2014):
-            Bp = (mu0 * Ic_stack / (pi * W)) * (1 + ln(W / D))
-        with a positive thick-stack floor so Bp remains strictly positive for
-        any stack aspect ratio.
+        Uses the 1D homogenized-slab expression (Zappatore et al., IEEE Trans.
+        Appl. Supercond. 34(5), 4704105, 2024, Eq. 6; Macchiagodena et al.,
+        IEEE Trans. Appl. Supercond. 33(5), 5900705, 2023):
+            Bp = mu0 * Jc_e * (W / 2) = mu0 * Ic_stack / (2 * D)
+        which reproduces the exact saturated magnetic moment M_sat = Jc_e * W / 4
+        of a rectangular stack of width W and height D in perpendicular field.
         """
         if stack_width_m <= 0.0 or stack_height_m <= 0.0:
             raise ValueError("Stack width and height must be positive")
-        geom_thin = 1.0 + np.log(stack_width_m / stack_height_m)
-        geom_thick = 0.5 * np.pi * stack_width_m / (2.0 * stack_height_m)
-        geom_factor = max(float(geom_thin), float(geom_thick))
-        return (MU0 * np.asarray(Ic_stack_A, dtype=float) / (np.pi * stack_width_m)) * geom_factor
+        return MU0 * np.asarray(Ic_stack_A, dtype=float) / (2.0 * stack_height_m)
 
     @staticmethod
     def hysteresis_power_density_ramp_up(
@@ -493,24 +502,52 @@ class DoublePancakeACLossSolver:
         return time_s, frac, dfrac_dt
 
     def _eddy_geometry_factors(self, stack_height_m: float) -> tuple[float, float, float]:
-        """Compute geometric prefactors [m^4] for Cu ring, Cu sectors, and SS jacket."""
+        """Compute transverse-field eddy moment-of-inertia factors J_My [m^4].
+
+        For a long conductor in an arbitrary transverse ramp dB/dt, the
+        instantaneous eddy-current power per unit length is:
+            P_e'(t) = (J_My / rho) * (dB/dt)^2
+        (Oomen, AC Loss in Superconducting Tapes and Cables, 2000, Eq. 2.26,
+        removing the sinusoidal 1/2 RMS factor for instantaneous dB/dt).
+
+        For a hollow circular cylinder of radii (R_i, R_o), J_My = pi*(R_o^4 - R_i^4)/4.
+        In the default 'pit_viper' architecture (Sanabria et al., Supercond. Sci.
+        Technol. 37, 115010, 2024), the copper petals are electrically partitioned
+        so eddy loops close separately in the inner ring and in each radial sector
+        (orientation-averaged over N_slots symmetric sectors:
+        N_slots * a * b * (a^2 + b^2) / 24).
+        In the 'monolithic' architecture, eddy currents circulate across the full
+        unpartitioned copper former annulus minus the slot cutouts.
+        """
         cable = self.double_pancake.solenoid.cable
         r_he = cable.helium_radius
         r_cu_out = cable.jacket_inner_radius
         r_ss_out = cable.jacket_outer_radius
         r_slot_in = max(cable.slot_radius - 0.5 * stack_height_m, r_he)
 
-        # Inner continuous copper annulus: pi * (R_slot_in^4 - R_He^4) / 8
-        geom_cu_ring = np.pi * max(r_slot_in ** 4 - r_he ** 4, 0.0) / 8.0
+        if self.former_architecture == "pit_viper":
+            # Inner continuous copper annulus in transverse field: pi * (R_slot_in^4 - R_He^4) / 4
+            geom_cu_ring = np.pi * max(r_slot_in ** 4 - r_he ** 4, 0.0) / 4.0
 
-        # N_slots copper former sectors between the slots: N_slots * (a^3 * b) / 12
-        a_sec = max(r_cu_out - r_slot_in, 0.0)
-        r_mid = 0.5 * (r_slot_in + r_cu_out)
-        b_sec = max(2.0 * np.pi * r_mid / cable.N_slots - self.tape.width, 0.0)
-        geom_cu_sectors = cable.N_slots * (a_sec ** 3) * b_sec / 12.0
+            # N_slots electrically isolated copper sectors, orientation-averaged over 2*pi:
+            # J_My,avg = N_slots * a * b * (a^2 + b^2) / 24
+            a_sec = max(r_cu_out - r_slot_in, 0.0)
+            r_mid = 0.5 * (r_slot_in + r_cu_out)
+            b_sec = max(2.0 * np.pi * r_mid / cable.N_slots - self.tape.width, 0.0)
+            geom_cu_sectors = cable.N_slots * a_sec * b_sec * (a_sec ** 2 + b_sec ** 2) / 24.0
+        else:
+            # Monolithic unpartitioned copper former: full annulus minus slot cutouts (parallel-axis)
+            j_annulus = np.pi * max(r_cu_out ** 4 - r_he ** 4, 0.0) / 4.0
+            slot_area = self.tape.width * stack_height_m
+            j_slots = cable.N_slots * slot_area * (
+                0.5 * (cable.slot_radius ** 2)
+                + (self.tape.width ** 2 + stack_height_m ** 2) / 24.0
+            )
+            geom_cu_ring = max(j_annulus - j_slots, 0.0)
+            geom_cu_sectors = 0.0
 
-        # Circular stainless-steel jacket annulus: pi * (R_ss_out^4 - R_cu_out^4) / 8
-        geom_ss_jacket = np.pi * max(r_ss_out ** 4 - r_cu_out ** 4, 0.0) / 8.0
+        # Circular stainless-steel jacket annulus in transverse field: pi * (R_ss_out^4 - R_cu_out^4) / 4
+        geom_ss_jacket = np.pi * max(r_ss_out ** 4 - r_cu_out ** 4, 0.0) / 4.0
         return float(geom_cu_ring), float(geom_cu_sectors), float(geom_ss_jacket)
 
     def compute(
@@ -728,7 +765,13 @@ class DoublePancakeACLossSolver:
                     Bp_eff_T=Bp_eff_dn,
                 )
 
-            p_turn_hyst = (stack_weights @ q_hyst) * stack_area * turn_length
+            # Apply twist averaging factor (default 2/pi; Takayasu et al. 2011; Zappatore et al. 2024)
+            p_turn_hyst = (
+                self.twist_hysteresis_factor
+                * (stack_weights @ q_hyst)
+                * stack_area
+                * turn_length
+            )
 
             # 2. Inter-tape coupling (twist-averaged in-plane slew <B_dot_b^2> = 0.5 * B_dot^2)
             rho_cu_pts = np.asarray(copper_resistivity(T_grid, B_tot, rrr=self.copper_rrr), dtype=float)

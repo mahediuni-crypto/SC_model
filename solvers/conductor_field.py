@@ -60,7 +60,7 @@ class ConductorFieldSolver:
         solenoid: Solenoid,
         samples_per_axis: int = 5,
         cable_filament_grid_size: int = 10,
-        solenoid_filament_grid_size: int = 3,
+        solenoid_filament_grid_size: int = 2,
     ):
         if samples_per_axis < 2:
             raise ValueError("samples_per_axis must be at least 2")

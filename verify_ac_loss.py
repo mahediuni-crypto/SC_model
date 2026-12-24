@@ -143,8 +143,7 @@ def check_1_analytical_residuals() -> None:
     T_kim = 12.0
     n_t = cab_ref.stack.N_tapes
     W_t, D_t = tape_ref.width, cab_ref.stack.height
-    geom_factor = 1.0 + np.log(W_t / D_t)
-    a_eff = (D_t / np.pi) * geom_factor
+    a_eff = 0.5 * W_t  # Slab half-width matching Bp = mu0 * Jc_e * (W/2) = mu0 * Ic / (2*D)
     Bm_kim = 14.4
     Bdot_kim = Bm_kim / 250.0
     nx = 200
