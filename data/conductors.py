@@ -106,7 +106,7 @@ class StackedSlotCable:
         half_radial = 0.5 * self.stack.height
         half_tangential = 0.5 * self.stack.width
         for cx, cy, theta in self.stack_geometry:
-            radial_center = cx**2 + cy**2
+            radial_center = np.hypot(cx, cy)
             if radial_center - half_radial < self.helium_radius - 1e-12:
                 return False
             if radial_center + half_radial > self.jacket_inner_radius + 1e-12:
@@ -135,10 +135,60 @@ class StackedSlotCable:
         """Helium area in the central channel."""
         return np.pi * self.helium_radius**2
 
-    def critical_current(self, temperature: float, field: float) -> float:
-        """Estimate total cable Ic from the Hermes tape model."""
-        tape_ic = self.stack.tape.critical_current(temperature, field)
+    @property
+    def A_jacket(self) -> float:
+        """Cross-sectional area of the circular stainless-steel jacket."""
+        return float(np.pi * (self.jacket_outer_radius**2 - self.jacket_inner_radius**2))
+
+    @property
+    def A_stacks_gross(self) -> float:
+        """Gross cross-sectional area occupied by all HTS tape stacks."""
+        return float(self.N_slots * self.stack.A_stack)
+
+    @property
+    def A_copper_former(self) -> float:
+        """Net cross-sectional area of the slotted copper former inside the jacket."""
+        inner_annulus = np.pi * (self.jacket_inner_radius**2 - self.helium_radius**2)
+        return float(max(inner_annulus - self.A_stacks_gross, 1e-6))
+
+    @property
+    def A_tape_copper(self) -> float:
+        """Total copper stabilizer cross-sectional area inside the HTS tapes."""
+        return float(self.N_slots * self.stack.N_tapes * self.stack.tape.width * self.stack.tape.t_copper)
+
+    @property
+    def A_tape_substrate(self) -> float:
+        """Total substrate cross-sectional area inside the HTS tapes."""
+        return float(self.N_slots * self.stack.N_tapes * self.stack.tape.width * self.stack.tape.t_substrate)
+
+    @property
+    def copper_jacket_perimeter(self) -> float:
+        """Contact perimeter [m] between the copper former and stainless-steel jacket."""
+        return float(2.0 * np.pi * self.jacket_inner_radius)
+
+    def critical_current(self, temperature: float | np.ndarray, field: float | np.ndarray, model: str | None = None) -> float | np.ndarray:
+        """Estimate total cable Ic from the tape critical-current model."""
+        tape_ic = self.stack.tape.critical_current(temperature, field, model=model)
         return self.N_slots * self.stack.N_tapes * tape_ic
+
+    def current_sharing_temperature(
+        self,
+        field: float | np.ndarray,
+        current: float | np.ndarray,
+    ) -> float | np.ndarray:
+        """Return cable current-sharing temperature T_cs(B, I) assuming equal sharing."""
+        total_tapes = self.N_slots * self.stack.N_tapes
+        return self.stack.tape.current_sharing_temperature(field, np.asarray(current, dtype=float) / total_tapes)
+
+    def temperature_margin(
+        self,
+        temperature: float | np.ndarray,
+        field: float | np.ndarray,
+        current: float | np.ndarray,
+    ) -> float | np.ndarray:
+        """Return cable temperature margin delta_T_cs = T_cs(B, I) - T in kelvin."""
+        total_tapes = self.N_slots * self.stack.N_tapes
+        return self.stack.tape.temperature_margin(temperature, field, np.asarray(current, dtype=float) / total_tapes)
 
     @classmethod
     def sized_for_current(
@@ -147,12 +197,16 @@ class StackedSlotCable:
         target_current: float,
         temperature: float,
         field: float,
-        margin: float = 0.20,
+        margin: float = 0.0,
         slot_candidates: tuple[int, ...] = (4, 6, 8),
         **kwargs,
     ) -> "StackedSlotCable":
-        """Select the smallest geometrically valid cable meeting a current margin."""
-        required_ic = target_current * (1.0 + margin) #perhaps to be deleted
+        """Select the smallest valid cable whose Ic meets the specified current margin."""
+        if target_current <= 0.0:
+            raise ValueError("target_current must be positive")
+        if margin < 0.0:
+            raise ValueError("margin must be non-negative")
+        required_ic = target_current * (1.0 + margin)
         candidates = []
         for n_slots in slot_candidates:
             tapes_needed = int(np.ceil(required_ic / tape.critical_current(temperature, field) / n_slots))
