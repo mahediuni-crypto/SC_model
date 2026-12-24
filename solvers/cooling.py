@@ -21,10 +21,14 @@ from scipy.linalg import solve_banded
 from data.materials import (
     COPPER_DEFAULT_RRR,
     COPPER_DENSITY_KG_M3,
+    COPPER_JACKET_CONTACT_H_W_M2K,
     HTSTape,
+    STAINLESS_STEEL_DENSITY_KG_M3,
     copper_resistivity,
     copper_specific_heat,
     copper_thermal_conductivity,
+    stainless_steel_specific_heat,
+    stainless_steel_thermal_conductivity,
 )
 from geometry.double_pancake import DoublePancake
 from solvers.ac_loss import DoublePancakeACLossSolution, DoublePancakeACLossSolver
@@ -63,6 +67,7 @@ class CoolingSolution:
     max_solid_temperature_K: float = 0.0
     max_solid_temp_position_m: float = 0.0
     max_solid_temp_time_s: float = 0.0
+    max_jacket_temperature_K: float = 0.0
     max_helium_temperature_K: float = 0.0
     max_outlet_temperature_K: float = 0.0
     final_outlet_temperature_K: float = 0.0
@@ -79,6 +84,7 @@ class CoolingSolution:
     energy_advected_enthalpy_J: float = 0.0
     energy_stored_he_J: float = 0.0
     energy_stored_solid_J: float = 0.0
+    energy_stored_ss_J: float = 0.0
     discrete_energy_balance_rel_error: float = 0.0
     enthalpy_energy_balance_rel_error: float = 0.0
 
@@ -87,16 +93,18 @@ class CoolingSolution:
     turbulent_regime_ok: bool = True
     meets_margin_requirement: bool = False
 
-    # Discretization metadata
+    # Discretization & coupling metadata
     n_cells_per_turn: int = 8
     dt_s: float = 0.5
     branch_length_m: float = 0.0
+    em_thermal_iterations: int = 1
 
     # 1D spatial-temporal histories for one symmetric branch (shapes: (Nx,), (Nt,), (Nx, Nt))
     s_m: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
     time_s: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
     T_he_history_K: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
     T_solid_history_K: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
+    T_ss_history_K: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
     P_history_Pa: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
     T_cs_at_min_margin_K: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
     margin_at_min_margin_K: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
@@ -213,6 +221,7 @@ class HeliumCoolingSolver:
         operating_current_A: float = 50e3,
         required_margin_K: float = 5.0,
         copper_rrr: float = COPPER_DEFAULT_RRR,
+        jacket_contact_h_W_m2K: float = COPPER_JACKET_CONTACT_H_W_M2K,
     ):
         self.double_pancake = double_pancake
         self.loss_solver = loss_solver
@@ -222,6 +231,7 @@ class HeliumCoolingSolver:
         self.operating_current_A = float(operating_current_A)
         self.required_margin_K = float(required_margin_K)
         self.copper_rrr = float(copper_rrr)
+        self.jacket_contact_h_W_m2K = float(jacket_contact_h_W_m2K)
         self._prop_cache: dict[tuple[float, float], _HeliumPropertyTable] = {}
 
     def _get_property_table(self, inlet_temperature_K: float, pressure_Pa: float) -> _HeliumPropertyTable:
@@ -254,7 +264,21 @@ class HeliumCoolingSolver:
         Nu = (1.0 - alpha) * Nu_lam + alpha * Nu_turb
         return f_darcy, Nu
 
+    def _conductor_areas_m2(self) -> tuple[float, float, float]:
+        """Return `(A_cu_total, A_tape_sub, A_jacket)` in m^2 for the composite conductor."""
+        cable = self.double_pancake.solenoid.cable
+        inner_annulus = np.pi * (cable.jacket_inner_radius ** 2 - cable.helium_radius ** 2)
+        stack_height = self.tapes_per_stack * self.tape.thickness + max(self.tapes_per_stack - 1, 0) * cable.stack.gap
+        gross_stacks = cable.N_slots * (self.tape.width * stack_height)
+        A_cu_former = float(max(inner_annulus - gross_stacks, 1e-6))
+        total_tapes = cable.N_slots * self.tapes_per_stack
+        A_tape_cu = float(total_tapes * self.tape.width * self.tape.t_copper)
+        A_tape_sub = float(total_tapes * self.tape.width * self.tape.t_substrate)
+        A_jacket = cable.A_jacket
+        return A_cu_former + A_tape_cu, A_tape_sub, A_jacket
+
     def _copper_area_m2(self) -> float:
+        """Net copper former area (kept for analytical single-material test compatibility)."""
         cable = self.double_pancake.solenoid.cable
         inner_annulus = np.pi * (cable.jacket_inner_radius ** 2 - cable.helium_radius ** 2)
         stack_height = self.tapes_per_stack * self.tape.thickness + max(self.tapes_per_stack - 1, 0) * cable.stack.gap
@@ -265,11 +289,10 @@ class HeliumCoolingSolver:
         self,
         ac_loss: DoublePancakeACLossSolution,
         n_cells_per_turn: int,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, tuple[int, ...]]:
         """Build 1D cell grid for one symmetric single-pancake branch (inlet -> outlet).
 
-        Returns `(s_centers_m, ds_m, b_peak_ref_T, q_line_W_m)` where `q_line_W_m`
-        has shape `(Nx, Nt)`.
+        Returns `(s_centers_m, ds_m, b_peak_ref_T, q_line_cu_hts_W_m, q_line_ss_W_m, branch_turn_indices)`.
         """
         if n_cells_per_turn < 1:
             raise ValueError("n_cells_per_turn must be at least 1")
@@ -280,13 +303,15 @@ class HeliumCoolingSolver:
         z_target = self.double_pancake.pancake_z_positions_m[0]
         turn_pos_map = {turn_idx: pos for pos, turn_idx in enumerate(ac_loss.turn_indices)}
 
-        branch_turn_indices = sorted(
-            (
-                idx
-                for idx in ac_loss.turn_indices
-                if np.isclose(solenoid.layers[idx].z_center, z_target, rtol=0.0, atol=1e-9)
-            ),
-            key=lambda idx: solenoid.layers[idx].r_center,
+        branch_turn_indices = tuple(
+            sorted(
+                (
+                    idx
+                    for idx in ac_loss.turn_indices
+                    if np.isclose(solenoid.layers[idx].z_center, z_target, rtol=0.0, atol=1e-9)
+                ),
+                key=lambda idx: solenoid.layers[idx].r_center,
+            )
         )
         if not branch_turn_indices:
             raise ValueError("Could not identify single-pancake turns in AC-loss solution")
@@ -301,69 +326,89 @@ class HeliumCoolingSolver:
             b_val = sample.Bmag_T * field_scale
             b_peak_by_turn[sample.turn_index] = max(b_peak_by_turn.get(sample.turn_index, 0.0), b_val)
 
+        has_ss_split = ac_loss.turn_power_ss_W.shape == ac_loss.turn_power_W.shape
         ds_list = []
         b_list = []
-        q_rows = []
+        q_cu_rows = []
+        q_ss_rows = []
         for turn_idx in branch_turn_indices:
             pos = turn_pos_map[turn_idx]
             L_turn = float(ac_loss.turn_lengths_m[pos])
             b_pk = b_peak_by_turn[turn_idx]
-            q_per_m = ac_loss.turn_power_W[pos] / L_turn
+            q_tot_per_m = ac_loss.turn_power_W[pos] / L_turn
+            q_ss_per_m = (
+                ac_loss.turn_power_ss_W[pos] / L_turn
+                if has_ss_split
+                else np.zeros_like(q_tot_per_m)
+            )
+            q_cu_per_m = q_tot_per_m - q_ss_per_m
             cell_ds = L_turn / n_cells_per_turn
             for _ in range(n_cells_per_turn):
                 ds_list.append(cell_ds)
                 b_list.append(b_pk)
-                q_rows.append(q_per_m)
+                q_cu_rows.append(q_cu_per_m)
+                q_ss_rows.append(q_ss_per_m)
 
         ds = np.asarray(ds_list, dtype=float)
         s_edges = np.concatenate(([0.0], np.cumsum(ds)))
         s_centers = 0.5 * (s_edges[:-1] + s_edges[1:])
         b_peak_ref = np.asarray(b_list, dtype=float)
-        q_line = np.asarray(q_rows, dtype=float)
-        return s_centers, ds, b_peak_ref, q_line
+        q_line_cu = np.asarray(q_cu_rows, dtype=float)
+        q_line_ss = np.asarray(q_ss_rows, dtype=float)
+        return s_centers, ds, b_peak_ref, q_line_cu, q_line_ss, branch_turn_indices
 
     @staticmethod
-    def _solve_coupled_banded(
+    def _solve_coupled_banded_3state(
         Nx: int,
         diag_he: np.ndarray,
         sub_he: np.ndarray,
         g_conv: np.ndarray,
         diag_s: np.ndarray,
-        g_cond: np.ndarray,
+        g_cond_s: np.ndarray,
+        g_contact: np.ndarray,
+        diag_ss: np.ndarray,
+        g_cond_ss: np.ndarray,
         rhs_he: np.ndarray,
         rhs_s: np.ndarray,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Solve the coupled 1D He-solid implicit step via LAPACK banded LU (bw=2).
+        rhs_ss: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Solve the 3-state coupled 1D (He, Cu/HTS, SS jacket) implicit step via banded LU (bw=3).
 
-        Interleaving unknowns as [T_he_0, T_s_0, T_he_1, T_s_1, ...] gives an
-        exact pentadiagonal system with lower/upper bandwidth (2, 2):
-          row 2*i   (He): cols {2*i-2, 2*i, 2*i+1}
-          row 2*i+1 (S) : cols {2*i-1, 2*i, 2*i+1, 2*i+3}
+        Interleaving unknowns as [T_he_0, T_s_0, T_ss_0, ...] gives an exact
+        banded matrix with lower/upper bandwidth (3, 3):
+          row 3*i   (He): cols {3*i-3, 3*i, 3*i+1}
+          row 3*i+1 (S) : cols {3*i-2, 3*i, 3*i+1, 3*i+2, 3*i+4}
+          row 3*i+2 (SS): cols {3*i-1, 3*i+1, 3*i+2, 3*i+5}
         """
-        n = 2 * Nx
-        ab = np.zeros((5, n), dtype=float)
-        # Band storage: ab[u + r - c, c] = A[r, c] with u = 2
-        # Main diagonal (r == c -> row 2)
-        ab[2, 0::2] = diag_he
-        ab[2, 1::2] = diag_s
-        # Upper-1 (r = c - 1 -> row 1): He(2*i) coupled to S(2*i+1)
-        ab[1, 1::2] = -g_conv
-        # Lower-1 (r = c + 1 -> row 3): S(2*i+1) coupled to He(2*i)
-        ab[3, 0::2] = -g_conv
+        n = 3 * Nx
+        ab = np.zeros((7, n), dtype=float)
+        # Band storage: ab[u + r - c, c] = A[r, c] with u = 3
+        ab[3, 0::3] = diag_he
+        ab[3, 1::3] = diag_s
+        ab[3, 2::3] = diag_ss
+
+        # Upper-1 (r - c = -1 -> row 2)
+        ab[2, 1::3] = -g_conv
+        ab[2, 2::3] = -g_contact
+        # Lower-1 (r - c = +1 -> row 4)
+        ab[4, 0::3] = -g_conv
+        ab[4, 1::3] = -g_contact
+
         if Nx > 1:
-            # Upper-2 (r = c - 2 -> row 0): S(2*i+1) coupled to S(2*i+3) -> c = 3, 5, ..., 2*Nx-1
-            ab[0, 3::2] = -g_cond
-            # Lower-2 (r = c + 2 -> row 4):
-            #   He(2*i) coupled to He(2*i-2) -> c = 0, 2, ..., 2*Nx-4
-            #   S(2*i+1) coupled to S(2*i-1) -> c = 1, 3, ..., 2*Nx-3
-            ab[4, 0 : n - 2 : 2] = -sub_he[1:]
-            ab[4, 1 : n - 2 : 2] = -g_cond
+            # Upper-3 (r - c = -3 -> row 0)
+            ab[0, 4::3] = -g_cond_s
+            ab[0, 5::3] = -g_cond_ss
+            # Lower-3 (r - c = +3 -> row 6)
+            ab[6, 0 : n - 3 : 3] = -sub_he[1:]
+            ab[6, 1 : n - 3 : 3] = -g_cond_s
+            ab[6, 2 : n - 3 : 3] = -g_cond_ss
 
         rhs = np.empty(n, dtype=float)
-        rhs[0::2] = rhs_he
-        rhs[1::2] = rhs_s
-        sol = solve_banded((2, 2), ab, rhs, overwrite_ab=True, overwrite_b=True, check_finite=False)
-        return sol[0::2], sol[1::2]
+        rhs[0::3] = rhs_he
+        rhs[1::3] = rhs_s
+        rhs[2::3] = rhs_ss
+        sol = solve_banded((3, 3), ab, rhs, overwrite_ab=True, overwrite_b=True, check_finite=False)
+        return sol[0::3], sol[1::3], sol[2::3]
 
     def simulate_transient(
         self,
@@ -383,11 +428,13 @@ class HeliumCoolingSolver:
         Dh = cable.helium_channel_diameter
         A_he = cable.A_he
         P_wet = np.pi * Dh
-        A_cu = self._copper_area_m2()
+        P_cu_ss = cable.copper_jacket_perimeter
+        A_cu_former = self._copper_area_m2()
+        A_cu_total, A_tape_sub, A_jacket = self._conductor_areas_m2()
         total_tapes = cable.N_slots * self.tapes_per_stack
         mdot_branch = 0.5 * float(total_mass_flow_kg_per_s)
 
-        s_centers, ds, b_peak_ref, q_line = self._build_branch_mesh(ac_loss, n_cells_per_turn)
+        s_centers, ds, b_peak_ref, q_line_cu, q_line_ss, _ = self._build_branch_mesh(ac_loss, n_cells_per_turn)
         Nx = ds.size
         time_s = ac_loss.time_s
         Nt = time_s.size
@@ -398,13 +445,16 @@ class HeliumCoolingSolver:
 
         T_he = np.full(Nx, inlet_temperature_K, dtype=float)
         T_s = np.full(Nx, inlet_temperature_K, dtype=float)
+        T_ss = np.full(Nx, inlet_temperature_K, dtype=float)
         P_cell = np.full(Nx, pressure_Pa, dtype=float)
 
         T_he_hist = np.empty((Nx, Nt), dtype=float)
         T_s_hist = np.empty((Nx, Nt), dtype=float)
+        T_ss_hist = np.empty((Nx, Nt), dtype=float)
         P_hist = np.empty((Nx, Nt), dtype=float)
         T_he_hist[:, 0] = T_he
         T_s_hist[:, 0] = T_s
+        T_ss_hist[:, 0] = T_ss
         P_hist[:, 0] = P_cell
 
         if prop_table is not None:
@@ -422,6 +472,7 @@ class HeliumCoolingSolver:
         E_adv_enthalpy_branch = 0.0
         E_stored_he_discrete_branch = 0.0
         E_stored_solid_discrete_branch = 0.0
+        E_stored_ss_discrete_branch = 0.0
 
         min_margin = np.inf
         min_margin_idx = 0
@@ -435,6 +486,7 @@ class HeliumCoolingSolver:
         max_Ts = inlet_temperature_K
         max_Ts_idx = 0
         max_Ts_time_idx = 0
+        max_Tss = inlet_temperature_K
         max_The = inlet_temperature_K
         max_outlet_T = inlet_temperature_K
         max_dP = 0.0
@@ -452,13 +504,14 @@ class HeliumCoolingSolver:
             dt_n = float(time_s[n] - time_s[n - 1])
             t_prev = float(time_s[n - 1])
             # On the step immediately following a phase switch (t_prev == t_ramp or t_dn_start),
-            # use the new-phase power q_line[:, n] rather than averaging across the discontinuity.
+            # use the new-phase power rather than averaging across the discontinuity.
             is_phase_jump = (
                 abs(t_prev - t_ramp) < 1e-9
                 or abs(t_prev - t_dn_start) < 1e-9
                 or abs(t_prev - (t_dn_start + t_ramp)) < 1e-9
             )
-            q_step = q_line[:, n] if is_phase_jump else 0.5 * (q_line[:, n - 1] + q_line[:, n])
+            q_cu_step = q_line_cu[:, n] if is_phase_jump else 0.5 * (q_line_cu[:, n - 1] + q_line_cu[:, n])
+            q_ss_step = q_line_ss[:, n] if is_phase_jump else 0.5 * (q_line_ss[:, n - 1] + q_line_ss[:, n])
 
             I_now = float(ac_loss.current_A[n])
             B_cell = b_peak_ref * (I_now / self.operating_current_A)
@@ -502,50 +555,78 @@ class HeliumCoolingSolver:
             min_h = min(min_h, float(np.min(h_conv)))
             max_h = max(max_h, float(np.max(h_conv)))
 
-            # Solid thermal capacity and axial conductivity
+            # Composite solid (Cu former + HTS tape Cu/substrate) and 316LN SS jacket properties
             if constant_properties is not None:
                 cp_s = np.full(Nx, constant_properties["cp_solid"], dtype=float)
                 k_s = np.full(Nx, constant_properties.get("k_solid", 0.0), dtype=float)
+                C_s = COPPER_DENSITY_KG_M3 * cp_s * A_cu_former * ds
+                A_cond_s = A_cu_former
+                cp_ss = np.full(Nx, constant_properties.get("cp_ss", 10.0), dtype=float)
+                k_ss = np.full(Nx, constant_properties.get("k_ss", 0.0), dtype=float)
+                C_ss = STAINLESS_STEEL_DENSITY_KG_M3 * cp_ss * A_jacket * ds
+                h_contact = float(constant_properties.get("h_contact", 0.0))
             else:
-                cp_s = np.asarray(copper_specific_heat(T_s), dtype=float)
+                cp_cu = np.asarray(copper_specific_heat(T_s), dtype=float)
+                cp_sub = np.asarray(stainless_steel_specific_heat(T_s), dtype=float)
+                C_s = (
+                    COPPER_DENSITY_KG_M3 * cp_cu * A_cu_total
+                    + STAINLESS_STEEL_DENSITY_KG_M3 * cp_sub * A_tape_sub
+                ) * ds
+                A_cond_s = A_cu_total
                 k_s = (
                     np.zeros(Nx, dtype=float)
                     if disable_axial_conduction
                     else np.asarray(copper_thermal_conductivity(T_s, B_cell, rrr=self.copper_rrr), dtype=float)
                 )
+                cp_ss = np.asarray(stainless_steel_specific_heat(T_ss), dtype=float)
+                C_ss = STAINLESS_STEEL_DENSITY_KG_M3 * cp_ss * A_jacket * ds
+                k_ss = (
+                    np.zeros(Nx, dtype=float)
+                    if disable_axial_conduction
+                    else np.asarray(stainless_steel_thermal_conductivity(T_ss), dtype=float)
+                )
+                h_contact = self.jacket_contact_h_W_m2K
 
             C_he = rho_he * cp_he * A_he * ds
-            C_s = COPPER_DENSITY_KG_M3 * cp_s * A_cu * ds
             G_conv = h_conv * P_wet * ds
+            G_contact = h_contact * P_cu_ss * ds
             sub_he = mdot_branch * cp_adv
 
             if Nx > 1 and not disable_axial_conduction:
-                g_cond = 0.5 * (k_s[:-1] + k_s[1:]) * A_cu / ds_face
+                g_cond_s = 0.5 * (k_s[:-1] + k_s[1:]) * A_cond_s / ds_face
+                g_cond_ss = 0.5 * (k_ss[:-1] + k_ss[1:]) * A_jacket / ds_face
             else:
-                g_cond = np.zeros(max(Nx - 1, 0), dtype=float)
+                g_cond_s = np.zeros(max(Nx - 1, 0), dtype=float)
+                g_cond_ss = np.zeros(max(Nx - 1, 0), dtype=float)
 
             diag_he = C_he / dt_n + sub_he + G_conv
-            diag_s = C_s / dt_n + G_conv
+            diag_s = C_s / dt_n + G_conv + G_contact
+            diag_ss = C_ss / dt_n + G_contact
             if Nx > 1:
-                diag_s[:-1] = diag_s[:-1] + g_cond
-                diag_s[1:] = diag_s[1:] + g_cond
+                diag_s[:-1] = diag_s[:-1] + g_cond_s
+                diag_s[1:] = diag_s[1:] + g_cond_s
+                diag_ss[:-1] = diag_ss[:-1] + g_cond_ss
+                diag_ss[1:] = diag_ss[1:] + g_cond_ss
 
             rhs_he = (C_he / dt_n) * T_he
             rhs_he[0] += sub_he[0] * inlet_temperature_K
-            rhs_s = (C_s / dt_n) * T_s + q_step * ds
+            rhs_s = (C_s / dt_n) * T_s + q_cu_step * ds
+            rhs_ss = (C_ss / dt_n) * T_ss + q_ss_step * ds
 
-            T_he_new, T_s_new = self._solve_coupled_banded(
-                Nx, diag_he, sub_he, G_conv, diag_s, g_cond, rhs_he, rhs_s
+            T_he_new, T_s_new, T_ss_new = self._solve_coupled_banded_3state(
+                Nx, diag_he, sub_he, G_conv, diag_s, g_cond_s, G_contact, diag_ss, g_cond_ss,
+                rhs_he, rhs_s, rhs_ss,
             )
 
             # Accumulate exact discrete energy balance terms over this step
-            E_ac_branch += float(np.sum(q_step * ds)) * dt_n
+            E_ac_branch += float(np.sum((q_cu_step + q_ss_step) * ds)) * dt_n
             T_up_new = np.empty(Nx, dtype=float)
             T_up_new[0] = inlet_temperature_K
             T_up_new[1:] = T_he_new[:-1]
             E_adv_discrete_branch += float(np.sum(sub_he * (T_he_new - T_up_new))) * dt_n
             E_stored_he_discrete_branch += float(np.sum(C_he * (T_he_new - T_he)))
             E_stored_solid_discrete_branch += float(np.sum(C_s * (T_s_new - T_s)))
+            E_stored_ss_discrete_branch += float(np.sum(C_ss * (T_ss_new - T_ss)))
 
             # Physical CoolProp outlet enthalpy advection
             if prop_table is not None:
@@ -556,8 +637,10 @@ class HeliumCoolingSolver:
 
             T_he = T_he_new
             T_s = T_s_new
+            T_ss = T_ss_new
             T_he_hist[:, n] = T_he
             T_s_hist[:, n] = T_s
+            T_ss_hist[:, n] = T_ss
             P_hist[:, n] = P_cell
 
             # Track temperature extrema
@@ -566,6 +649,7 @@ class HeliumCoolingSolver:
                 max_Ts = float(T_s[cur_max_idx])
                 max_Ts_idx = cur_max_idx
                 max_Ts_time_idx = n
+            max_Tss = max(max_Tss, float(np.max(T_ss)))
             max_The = max(max_The, float(np.max(T_he)))
             max_outlet_T = max(max_outlet_T, float(T_he[-1]))
 
@@ -593,18 +677,15 @@ class HeliumCoolingSolver:
         E_adv_enth_total = 2.0 * E_adv_enthalpy_branch
         E_stored_he_total = 2.0 * E_stored_he_discrete_branch
         E_stored_solid_total = 2.0 * E_stored_solid_discrete_branch
-
-        # Also compare physical internal-energy change for CoolProp enthalpy balance
-        if prop_table is not None:
-            rho_end = prop_table.properties(T_he, P_cell)[0]
-            u_he_end = prop_table.internal_energy(T_he, P_cell)
-            E_he_phys_total = 2.0 * float(np.sum((rho_end * u_he_end - rho_init * u_he_init) * A_he * ds))
-        else:
-            E_he_phys_total = E_stored_he_total
+        E_stored_ss_total = 2.0 * E_stored_ss_discrete_branch
 
         denom = max(abs(E_ac_total), 1e-12)
-        disc_err = abs((E_adv_disc_total + E_stored_he_total + E_stored_solid_total) - E_ac_total) / denom
-        enth_err = abs((E_adv_enth_total + E_stored_he_total + E_stored_solid_total) - E_ac_total) / denom
+        disc_err = abs(
+            (E_adv_disc_total + E_stored_he_total + E_stored_solid_total + E_stored_ss_total) - E_ac_total
+        ) / denom
+        enth_err = abs(
+            (E_adv_enth_total + E_stored_he_total + E_stored_solid_total + E_stored_ss_total) - E_ac_total
+        ) / denom
 
         peak_B = max(sample.Bmag_T for sample in self.loss_solver.field.samples)
         t_cs_peak = float(self.tape.current_sharing_temperature(peak_B, self.operating_current_A / total_tapes))
@@ -635,6 +716,7 @@ class HeliumCoolingSolver:
             max_solid_temperature_K=float(max_Ts),
             max_solid_temp_position_m=float(s_centers[max_Ts_idx]),
             max_solid_temp_time_s=float(time_s[max_Ts_time_idx]),
+            max_jacket_temperature_K=float(max_Tss),
             max_helium_temperature_K=float(max_The),
             max_outlet_temperature_K=float(max_outlet_T),
             final_outlet_temperature_K=float(T_he[-1]),
@@ -649,6 +731,7 @@ class HeliumCoolingSolver:
             energy_advected_enthalpy_J=float(E_adv_enth_total),
             energy_stored_he_J=float(E_stored_he_total),
             energy_stored_solid_J=float(E_stored_solid_total),
+            energy_stored_ss_J=float(E_stored_ss_total),
             discrete_energy_balance_rel_error=float(disc_err),
             enthalpy_energy_balance_rel_error=float(enth_err),
             supercritical_pressure_ok=supercritical_ok,
@@ -657,14 +740,97 @@ class HeliumCoolingSolver:
             n_cells_per_turn=int(n_cells_per_turn),
             dt_s=float(ac_loss.dt_s),
             branch_length_m=branch_length,
+            em_thermal_iterations=1,
             s_m=s_centers,
             time_s=time_s,
             T_he_history_K=T_he_hist,
             T_solid_history_K=T_s_hist,
+            T_ss_history_K=T_ss_hist,
             P_history_Pa=P_hist,
             T_cs_at_min_margin_K=tcs_profile_at_min,
             margin_at_min_margin_K=margin_profile_at_min,
         )
+
+    def _map_branch_temperatures_to_dp_turns(
+        self,
+        cooling_sol: CoolingSolution,
+        ac_loss: DoublePancakeACLossSolution,
+    ) -> np.ndarray:
+        """Map 1D branch solid temperatures `(Nx, Nt)` back to all DP turns `(n_turns, Nt)` by radius."""
+        solenoid = self.double_pancake.solenoid
+        z_target = self.double_pancake.pancake_z_positions_m[0]
+        branch_turn_indices = sorted(
+            (
+                idx
+                for idx in ac_loss.turn_indices
+                if np.isclose(solenoid.layers[idx].z_center, z_target, rtol=0.0, atol=1e-9)
+            ),
+            key=lambda idx: solenoid.layers[idx].r_center,
+        )
+        n_branch_turns = len(branch_turn_indices)
+        cpt = cooling_sol.n_cells_per_turn
+        Nt = cooling_sol.T_solid_history_K.shape[1]
+        branch_turn_T = cooling_sol.T_solid_history_K.reshape(n_branch_turns, cpt, Nt).mean(axis=1)
+        branch_radii = np.array([solenoid.layers[idx].r_center for idx in branch_turn_indices], dtype=float)
+
+        dp_turn_T = np.empty((len(ac_loss.turn_indices), Nt), dtype=float)
+        for pos, turn_idx in enumerate(ac_loss.turn_indices):
+            r_turn = solenoid.layers[turn_idx].r_center
+            b_idx = int(np.argmin(np.abs(branch_radii - r_turn)))
+            dp_turn_T[pos, :] = branch_turn_T[b_idx, :]
+        return dp_turn_T
+
+    def _bisect_minimum_flow(
+        self,
+        inlet_temperature_K: float,
+        pressure_Pa: float,
+        maximum_mass_flow_kg_per_s: float,
+        min_search_flow_kg_per_s: float,
+        flow_tolerance_kg_per_s: float,
+        ac_loss: DoublePancakeACLossSolution,
+        n_cells_per_turn: int,
+    ) -> tuple[CoolingSolution, CoolingSolution, float]:
+        """Bisect for the minimum feasible mass flow for a given AC-loss profile."""
+        sol_max = self.simulate_transient(
+            inlet_temperature_K=inlet_temperature_K,
+            pressure_Pa=pressure_Pa,
+            total_mass_flow_kg_per_s=maximum_mass_flow_kg_per_s,
+            ac_loss=ac_loss,
+            n_cells_per_turn=n_cells_per_turn,
+        )
+        if not sol_max.meets_margin_requirement:
+            return sol_max, sol_max, float(np.inf)
+
+        low = min(float(min_search_flow_kg_per_s), 0.5 * float(maximum_mass_flow_kg_per_s))
+        high = float(maximum_mass_flow_kg_per_s)
+        sol_low = self.simulate_transient(
+            inlet_temperature_K=inlet_temperature_K,
+            pressure_Pa=pressure_Pa,
+            total_mass_flow_kg_per_s=low,
+            ac_loss=ac_loss,
+            n_cells_per_turn=n_cells_per_turn,
+        )
+        if sol_low.meets_margin_requirement:
+            return sol_low, sol_max, low
+
+        sol_opt = sol_max
+        for _ in range(24):
+            if (high - low) <= flow_tolerance_kg_per_s:
+                break
+            mid = 0.5 * (low + high)
+            sol_mid = self.simulate_transient(
+                inlet_temperature_K=inlet_temperature_K,
+                pressure_Pa=pressure_Pa,
+                total_mass_flow_kg_per_s=mid,
+                ac_loss=ac_loss,
+                n_cells_per_turn=n_cells_per_turn,
+            )
+            if sol_mid.meets_margin_requirement:
+                high = mid
+                sol_opt = sol_mid
+            else:
+                low = mid
+        return sol_opt, sol_max, high
 
     def compute(
         self,
@@ -679,13 +845,17 @@ class HeliumCoolingSolver:
         flow_tolerance_kg_per_s: float = 5e-5,
         min_search_flow_kg_per_s: float = 0.2e-3,
         ac_loss: DoublePancakeACLossSolution | None = None,
+        couple_ac_loss_temperature: bool = True,
+        max_coupling_iterations: int = 3,
     ) -> tuple[CoolingSolution, DoublePancakeACLossSolution]:
         """Find minimum helium mass flow guaranteeing delta_T_cs >= required_margin_K.
 
-        Evaluates the AC loss waveform (if not precomputed) and uses bisection
-        over `[min_search_flow_kg_per_s, maximum_mass_flow_kg_per_s]` to locate
-        the minimum total helium flow rate that meets the 5 K temperature-margin
-        requirement while remaining supercritical (`P_out > P_crit`).
+        Evaluates the AC loss waveform (if not precomputed), uses bisection over
+        `[min_search_flow_kg_per_s, maximum_mass_flow_kg_per_s]` to locate the
+        minimum feasible flow, and (when `couple_ac_loss_temperature=True` and
+        `ac_loss` is not caller-supplied) performs two-way electro-thermal
+        fixed-point iteration feeding the transient 1D solid temperature back
+        into `DoublePancakeACLossSolver` until energy and mass flow converge.
         """
         if (
             inlet_temperature_K <= 0.0
@@ -700,8 +870,8 @@ class HeliumCoolingSolver:
         t_cs_peak = float(self.tape.current_sharing_temperature(peak_B, self.operating_current_A / total_tapes))
         allowable_peak_T = t_cs_peak - self.required_margin_K
 
+        caller_supplied_ac = ac_loss is not None
         if ac_loss is None:
-            # Evaluate AC loss at a conservative representative temperature between inlet and allowable ceiling
             t_ac_eval = min(max(inlet_temperature_K + 2.0, inlet_temperature_K), max(allowable_peak_T, inlet_temperature_K))
             ac_loss = self.loss_solver.compute(
                 operating_current_A=self.operating_current_A,
@@ -713,64 +883,53 @@ class HeliumCoolingSolver:
                 dt_s=dt_s,
             )
 
-        # Evaluate at maximum available flow first to check feasibility
-        sol_max = self.simulate_transient(
+        sol_opt, sol_max, min_flow = self._bisect_minimum_flow(
             inlet_temperature_K=inlet_temperature_K,
             pressure_Pa=pressure_Pa,
-            total_mass_flow_kg_per_s=maximum_mass_flow_kg_per_s,
+            maximum_mass_flow_kg_per_s=maximum_mass_flow_kg_per_s,
+            min_search_flow_kg_per_s=min_search_flow_kg_per_s,
+            flow_tolerance_kg_per_s=flow_tolerance_kg_per_s,
             ac_loss=ac_loss,
             n_cells_per_turn=n_cells_per_turn,
         )
 
-        if not sol_max.meets_margin_requirement:
-            # Infeasible within the available 15 g/s envelope at this (T_in, P_in)
-            return (
-                CoolingSolution(
-                    **{
-                        **sol_max.__dict__,
-                        "maximum_mass_flow_kg_per_s": float(maximum_mass_flow_kg_per_s),
-                        "minimum_mass_flow_kg_per_s": float(np.inf),
-                        "outlet_temperature_at_max_flow_K": float(sol_max.max_outlet_temperature_K),
-                        "conservative_temperature_margin_at_max_flow_K": float(sol_max.minimum_temperature_margin_K),
-                        "passes_available_flow_limit": False,
-                    }
-                ),
-                ac_loss,
-            )
-
-        # Bisection for minimum feasible total mass flow
-        low = min(float(min_search_flow_kg_per_s), 0.5 * float(maximum_mass_flow_kg_per_s))
-        high = float(maximum_mass_flow_kg_per_s)
-        sol_low = self.simulate_transient(
-            inlet_temperature_K=inlet_temperature_K,
-            pressure_Pa=pressure_Pa,
-            total_mass_flow_kg_per_s=low,
-            ac_loss=ac_loss,
-            n_cells_per_turn=n_cells_per_turn,
-        )
-
-        if sol_low.meets_margin_requirement:
-            sol_opt = sol_low
-            min_flow = low
-        else:
-            sol_opt = sol_max
-            for _ in range(24):
-                if (high - low) <= flow_tolerance_kg_per_s:
-                    break
-                mid = 0.5 * (low + high)
-                sol_mid = self.simulate_transient(
+        em_iters = 1
+        if (
+            couple_ac_loss_temperature
+            and not caller_supplied_ac
+            and np.isfinite(min_flow)
+            and max_coupling_iterations > 1
+        ):
+            for _ in range(1, max_coupling_iterations):
+                prev_energy = ac_loss.energy_per_cycle_J
+                prev_flow = min_flow
+                dp_turn_T = self._map_branch_temperatures_to_dp_turns(sol_opt, ac_loss)
+                ac_loss = self.loss_solver.compute(
+                    operating_current_A=self.operating_current_A,
+                    ramp_rate_A_per_s=ramp_rate_A_per_s,
+                    temperature_K=float(np.mean(dp_turn_T)),
+                    tapes_per_stack=self.tapes_per_stack,
+                    hold_duration_s=hold_duration_s,
+                    post_pulse_duration_s=post_pulse_duration_s,
+                    dt_s=dt_s,
+                    turn_temperatures_K=dp_turn_T,
+                )
+                sol_opt, sol_max, min_flow = self._bisect_minimum_flow(
                     inlet_temperature_K=inlet_temperature_K,
                     pressure_Pa=pressure_Pa,
-                    total_mass_flow_kg_per_s=mid,
+                    maximum_mass_flow_kg_per_s=maximum_mass_flow_kg_per_s,
+                    min_search_flow_kg_per_s=min_search_flow_kg_per_s,
+                    flow_tolerance_kg_per_s=flow_tolerance_kg_per_s,
                     ac_loss=ac_loss,
                     n_cells_per_turn=n_cells_per_turn,
                 )
-                if sol_mid.meets_margin_requirement:
-                    high = mid
-                    sol_opt = sol_mid
-                else:
-                    low = mid
-            min_flow = high
+                em_iters += 1
+                if not np.isfinite(min_flow):
+                    break
+                rel_e = abs(ac_loss.energy_per_cycle_J - prev_energy) / max(prev_energy, 1e-12)
+                rel_m = abs(min_flow - prev_flow) / max(prev_flow, 1e-12)
+                if rel_e < 2e-3 and rel_m < 2e-3:
+                    break
 
         final_solution = CoolingSolution(
             **{
@@ -779,7 +938,8 @@ class HeliumCoolingSolver:
                 "minimum_mass_flow_kg_per_s": float(min_flow),
                 "outlet_temperature_at_max_flow_K": float(sol_max.max_outlet_temperature_K),
                 "conservative_temperature_margin_at_max_flow_K": float(sol_max.minimum_temperature_margin_K),
-                "passes_available_flow_limit": min_flow <= maximum_mass_flow_kg_per_s,
+                "passes_available_flow_limit": bool(np.isfinite(min_flow) and min_flow <= maximum_mass_flow_kg_per_s),
+                "em_thermal_iterations": em_iters,
             }
         )
         return final_solution, ac_loss

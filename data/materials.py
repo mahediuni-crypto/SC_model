@@ -45,7 +45,41 @@ HERMES_ANALYTICAL_FIT = {
 COPPER_DEFAULT_RRR = 100.0
 COPPER_DENSITY_KG_M3 = 8960.0
 LORENZ_NUMBER_W_OHM_K2 = 2.44e-8
+STAINLESS_STEEL_DENSITY_KG_M3 = 7950.0
 STAINLESS_STEEL_RESISTIVITY_OHM_M = 5.2e-7  # 316LN cryogenic electrical resistivity (~4-50 K)
+COPPER_JACKET_CONTACT_H_W_M2K = 1000.0  # Cu former <-> SS jacket thermal contact conductance
+
+
+def stainless_steel_specific_heat(temperature_K: float | np.ndarray) -> float | np.ndarray:
+    """NIST cryogenic austenitic stainless-steel specific heat cp(T) [J/(kg*K)] for 4 <= T <= 300 K."""
+    is_scalar = np.ndim(temperature_K) == 0
+    T = np.asarray(temperature_K, dtype=float)
+    if np.any(T <= 0.0):
+        raise ValueError("temperature_K must be positive")
+    T_clamped = np.clip(T, 4.0, 300.0)
+    lt = np.log10(T_clamped)
+    coeffs = (22.0061, -127.5528, 303.647, -381.0098, 274.0328, -112.9212, 24.7593, -2.239153)
+    log_cp = np.zeros_like(lt, dtype=float)
+    for power, coeff in enumerate(coeffs):
+        log_cp = log_cp + coeff * (lt ** power)
+    cp = 10.0 ** log_cp
+    return float(cp) if is_scalar else cp
+
+
+def stainless_steel_thermal_conductivity(temperature_K: float | np.ndarray) -> float | np.ndarray:
+    """NIST cryogenic austenitic stainless-steel thermal conductivity k(T) [W/(m*K)] for 4 <= T <= 300 K."""
+    is_scalar = np.ndim(temperature_K) == 0
+    T = np.asarray(temperature_K, dtype=float)
+    if np.any(T <= 0.0):
+        raise ValueError("temperature_K must be positive")
+    T_clamped = np.clip(T, 4.0, 300.0)
+    lt = np.log10(T_clamped)
+    coeffs = (-1.4087, 1.3982, 0.2543, -0.6260, 0.2334, 0.4256, -0.4658, 0.1650, -0.0199)
+    log_k = np.zeros_like(lt, dtype=float)
+    for power, coeff in enumerate(coeffs):
+        log_k = log_k + coeff * (lt ** power)
+    k_ss = 10.0 ** log_k
+    return float(k_ss) if is_scalar else k_ss
 
 
 def copper_specific_heat(temperature_K: float | np.ndarray) -> float | np.ndarray:
@@ -227,6 +261,16 @@ class HTSTape:
         if lower_t == upper_t:
             return lower_value
         return float(np.interp(temperature, [lower_t, upper_t], [lower_value, upper_value]))
+
+    def kim_scale_field_T(self, temperature: float | np.ndarray) -> float | np.ndarray:
+        """Characteristic field scale B0(T) [T] in Ic(T, B) = Ic0(T) * (1 + B / B0(T))^(-beta)."""
+        is_scalar = np.ndim(temperature) == 0
+        T = np.asarray(temperature, dtype=float)
+        if np.any(T < 0.0):
+            raise ValueError("temperature must be non-negative")
+        t = np.maximum(1.0 - T / self.tc_K, 1e-9)
+        b0 = self.fit_B00_T * (t ** self.fit_alpha)
+        return float(b0) if is_scalar else b0
 
     def analytical_lift_factor(
         self,

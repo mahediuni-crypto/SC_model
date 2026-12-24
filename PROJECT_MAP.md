@@ -106,11 +106,14 @@ flowchart TD
    identifies the two axial rows closest to the winding mid-plane. The
    conductor-field solver computes the coupled field for those turns for the
    double-pancake results.
-7. **Estimate loss and cooling.**
-   [[solvers/ac_loss.py|`DoublePancakeACLossSolver`]] estimates
-   transport-current hysteresis using a Norris thin-strip model and the
-   double-pancake field samples. [[solvers/cooling.py|`HeliumCoolingSolver`]]
-   estimates an ideal helium enthalpy-flow requirement from that modeled heat.
+7. **Compute transient AC loss and 1D cooling.**
+   [[solvers/ac_loss.py|`DoublePancakeACLossSolver`]] computes time- and
+   turn-resolved hysteresis (Awaji-Kajikawa ramp-up + slab return),
+   Campbell-Wilson inter-tape coupling, and Cu/SS eddy losses across the
+   trapezoidal pulse. [[solvers/cooling.py|`HeliumCoolingSolver`]] solves the
+   coupled 1D transient supercritical-helium and solid-conductor energy
+   equations across the symmetric two-branch double pancake and uses bisection
+   to find the minimum mass flow meeting the 5 K temperature-margin requirement.
 8. **Calculate inductance.**
    [[solvers/inductance.py|`InductanceSolver`]] calculates pairwise turn
    inductances and returns an `InductanceSolution`.
@@ -157,10 +160,10 @@ flowchart TD
 
 | Class | Responsibility | Source |
 |---|---|---|
-| `DoublePancakeACLossSolver` | Estimates double-pancake transport-current hysteresis loss. | [[solvers/ac_loss.py]] |
-| `DoublePancakeACLossSolution` | Stores cycle energy, average power, and minimum local tape critical current. | [[solvers/ac_loss.py]] |
-| `HeliumCoolingSolver` | Converts the modeled heat load into an idealized helium enthalpy/flow estimate. | [[solvers/cooling.py]] |
-| `CoolingSolution` | Stores flow, outlet-temperature, and temperature-margin estimates. | [[solvers/cooling.py]] |
+| `DoublePancakeACLossSolver` | Computes transient trapezoidal-cycle hysteresis, coupling, and Cu/SS eddy losses. | [[solvers/ac_loss.py]] |
+| `DoublePancakeACLossSolution` | Stores mechanism/turn-resolved cycle energies, power waveforms, and subcritical ratios. | [[solvers/ac_loss.py]] |
+| `HeliumCoolingSolver` | Solves 1D transient two-branch supercritical-He cooling and locates minimum feasible flow. | [[solvers/cooling.py]] |
+| `CoolingSolution` | Stores minimum flow, 1D temperature/pressure/margin histories, and energy-balance checks. | [[solvers/cooling.py]] |
 | `MagneticFieldSolution` | Stores r/z grids and `Br`, `Bz`, and `Bmag` arrays. | [[data/solutions.py]] |
 | `InductanceSolution` | Stores the inductance matrix, total, eigenvalue range, and positive-definite check. | [[data/solutions.py]] |
 | `ACLossSolver` / `ACLossSolution` | Generic full-solenoid loss implementation also present in the active AC-loss module; `main.py` uses the double-pancake solver. | [[solvers/ac_loss.py]] |
@@ -190,9 +193,12 @@ flowchart TD
 - The map produced by `BFieldSolver.compute()` is the solenoid background
   field. The coupled conductor result additionally includes the local cable
   self-field.
-- AC loss and cooling are estimates with stated model limitations; the cooling
-  solver describes an idealized enthalpy balance, not a validated hydraulic or
-  thermal design.
+- AC loss models homogenized-stack hysteresis, Campbell-Wilson inter-tape
+  coupling, and Cu/SS eddy currents over the trapezoidal pulse; 1D transient
+  cooling models symmetric two-branch supercritical helium flow with CoolProp
+  properties, Gnielinski convection, Wiedemann-Franz axial conduction, and
+  Darcy-Weisbach pressure drop (excluding inter-pancake joints and 3D current
+  redistribution).
 
 ## Supporting and historical areas
 

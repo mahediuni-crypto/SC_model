@@ -135,6 +135,37 @@ class StackedSlotCable:
         """Helium area in the central channel."""
         return np.pi * self.helium_radius**2
 
+    @property
+    def A_jacket(self) -> float:
+        """Cross-sectional area of the circular stainless-steel jacket."""
+        return float(np.pi * (self.jacket_outer_radius**2 - self.jacket_inner_radius**2))
+
+    @property
+    def A_stacks_gross(self) -> float:
+        """Gross cross-sectional area occupied by all HTS tape stacks."""
+        return float(self.N_slots * self.stack.A_stack)
+
+    @property
+    def A_copper_former(self) -> float:
+        """Net cross-sectional area of the slotted copper former inside the jacket."""
+        inner_annulus = np.pi * (self.jacket_inner_radius**2 - self.helium_radius**2)
+        return float(max(inner_annulus - self.A_stacks_gross, 1e-6))
+
+    @property
+    def A_tape_copper(self) -> float:
+        """Total copper stabilizer cross-sectional area inside the HTS tapes."""
+        return float(self.N_slots * self.stack.N_tapes * self.stack.tape.width * self.stack.tape.t_copper)
+
+    @property
+    def A_tape_substrate(self) -> float:
+        """Total substrate cross-sectional area inside the HTS tapes."""
+        return float(self.N_slots * self.stack.N_tapes * self.stack.tape.width * self.stack.tape.t_substrate)
+
+    @property
+    def copper_jacket_perimeter(self) -> float:
+        """Contact perimeter [m] between the copper former and stainless-steel jacket."""
+        return float(2.0 * np.pi * self.jacket_inner_radius)
+
     def critical_current(self, temperature: float | np.ndarray, field: float | np.ndarray, model: str | None = None) -> float | np.ndarray:
         """Estimate total cable Ic from the tape critical-current model."""
         tape_ic = self.stack.tape.critical_current(temperature, field, model=model)

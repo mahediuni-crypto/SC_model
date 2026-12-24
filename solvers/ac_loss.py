@@ -164,7 +164,7 @@ class DoublePancakeACLossSolution:
     energy_per_cycle_J: float
     average_power_W: float
     minimum_local_Ic_A: float
-    loss_model: str = "Homogenized-stack hysteresis (Awaji-Kajikawa / slab return) + Campbell-Wilson coupling + Cu/SS eddy"
+    loss_model: str = "Homogenized-stack hysteresis (Awaji-Kajikawa / Kim trapped-flux return) + Campbell-Wilson coupling + Cu/SS eddy"
 
     # Mechanism-resolved integrated energies [J]
     energy_hysteresis_J: float = 0.0
@@ -178,6 +178,7 @@ class DoublePancakeACLossSolution:
     peak_power_W: float = 0.0
     peak_power_time_s: float = 0.0
     peak_ramp_up_power_W: float = 0.0
+    peak_ramp_down_power_W: float = 0.0
     peak_hysteresis_W: float = 0.0
     peak_coupling_W: float = 0.0
     peak_eddy_cu_W: float = 0.0
@@ -202,6 +203,7 @@ class DoublePancakeACLossSolution:
     turn_radii_m: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
     turn_lengths_m: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
     turn_power_W: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
+    turn_power_ss_W: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=float))
     turn_energy_J: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=float))
 
 
@@ -311,6 +313,56 @@ class DoublePancakeACLossSolver:
         q_dimless[m3] = (1.0 + i[m3] ** 2) * b_dot[m3] + (2.0 * i[m3]) * i_dot[m3]
         return np.maximum(0.0, (Bp ** 2 / (2.0 * MU0)) * q_dimless)
 
+    def kim_return_penetration_fields(
+        self,
+        Be_T: np.ndarray,
+        temperature_K: float | np.ndarray,
+        n_tapes: int,
+        stack_width_m: float,
+        stack_height_m: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Exact 1D Kim trapped-flux reversal field dB_trap and Faraday-shielded Bp_eff on ramp-down.
+
+        For a slab with Jc(T, B) = Jc0(T) * (1 + B / B0(T))^(-beta) during
+        discharge (dB/dx = +mu0 * Jc(B)), integrating dB / Jc(B) across the
+        effective half-thickness yields the exact trapped center field:
+            B_ctr = B0 * [((1 + Be/B0)^(beta+1) + (beta+1) * Bp0 / B0)^(1/(beta+1)) - 1]
+        and the exact Faraday-shielded effective penetration field:
+            Bp_eff = (B_ctr - Be)^2 / Bp(Be),
+        accounting for both internal trapped flux and surface shielding
+        (dB/dBe = Jc(B) / Jc(Be) < 1) while reducing identically to Bp in the
+        constant-Jc Bean limit.
+        """
+        Be_arr = np.maximum(np.asarray(Be_T, dtype=float), 0.0)
+        T_arr = np.asarray(temperature_K, dtype=float)
+        Ic_Be = n_tapes * np.asarray(self.tape.critical_current(T_arr, Be_arr), dtype=float)
+        Bp_Be = np.asarray(
+            self.stack_penetration_field_T(Ic_Be, stack_width_m, stack_height_m),
+            dtype=float,
+        )
+
+        if self.tape.ic_model != "analytical":
+            return Bp_Be, Bp_Be
+
+        Ic0 = n_tapes * np.asarray(self.tape.critical_current(T_arr, 0.0), dtype=float)
+        Bp0 = np.asarray(
+            self.stack_penetration_field_T(Ic0, stack_width_m, stack_height_m),
+            dtype=float,
+        )
+        B0 = np.maximum(np.asarray(self.tape.kim_scale_field_T(T_arr), dtype=float), 1e-9)
+        beta = float(self.tape.fit_beta)
+
+        B_ctr = B0 * (
+            np.power(
+                np.power(1.0 + Be_arr / B0, beta + 1.0) + (beta + 1.0) * Bp0 / B0,
+                1.0 / (beta + 1.0),
+            )
+            - 1.0
+        )
+        dB_trap = np.maximum(B_ctr - Be_arr, 1e-12)
+        Bp_eff = (dB_trap ** 2) / np.maximum(Bp_Be, 1e-12)
+        return dB_trap, Bp_eff
+
     @staticmethod
     def hysteresis_power_density_ramp_down(
         Be_T: np.ndarray,
@@ -321,38 +373,50 @@ class DoublePancakeACLossSolver:
         I_dot_A_s: np.ndarray,
         Ic_stack_A: np.ndarray,
         Bp_T: np.ndarray,
+        Bp_rev_T: np.ndarray | None = None,
+        Bp_eff_T: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Instantaneous slab hysteresis power density [W/m^3] on ramp-down from peak."""
+        """Instantaneous slab hysteresis power density [W/m^3] on ramp-down from peak.
+
+        When `Bp_rev_T` and `Bp_eff_T` are omitted, reduces identically to the
+        constant-Jc Bean slab return branch (`Bp_rev = Bp_eff = Bp_T`). When
+        supplied from `kim_return_penetration_fields`, incorporates exact 1D
+        Kim trapped-flux shielding during discharge.
+        """
         Bp = np.maximum(Bp_T, 1e-12)
+        Bp_rev = Bp if Bp_rev_T is None else np.maximum(Bp_rev_T, 1e-12)
+        Bp_eff = Bp if Bp_eff_T is None else np.maximum(Bp_eff_T, 1e-12)
         Ic = np.maximum(Ic_stack_A, 1e-12)
         i = np.clip(np.abs(I_stack_A) / Ic, 0.0, 1.0 - 1e-9)
-        Bi = Bp * i
+        Bi = Bp_eff * i
 
         dBe = np.maximum(Be_peak_T - Be_T, 0.0)
         dBi = np.maximum(Bi_peak_T - Bi, 0.0)
-        db_dot = np.maximum(-Be_dot_T_s, 0.0) / Bp
+        db_dot = np.maximum(-Be_dot_T_s, 0.0) / Bp_eff
         di_dot = np.maximum(-I_dot_A_s, 0.0) / Ic
 
         q_dimless = np.zeros_like(Be_T, dtype=float)
-        full = dBe >= 2.0 * Bp
+        # Exact neutral-plane breakthrough for field-dominated discharge:
+        # dBe - dBi >= 2 * (Bp_rev - Bi_peak) (reduces to dBe >= 2 * Bp when i = 0).
+        full = (dBe >= dBi) & ((dBe - dBi) >= 2.0 * np.maximum(Bp_rev - Bi_peak_T, 0.0))
         part = ~full
 
         if np.any(part):
             # Partial flux reversal from both slab faces (reduces to Bean Bp^2/(3*mu0) when i=0)
-            fp = np.minimum(np.maximum(dBe[part] + dBi[part], 0.0) / (2.0 * Bp[part]), 1.0)
-            fm = np.minimum(np.abs(dBe[part] - dBi[part]) / (2.0 * Bp[part]), 1.0)
+            fp = np.minimum(np.maximum(dBe[part] + dBi[part], 0.0) / (2.0 * Bp_rev[part]), 1.0)
+            fm = np.minimum(np.abs(dBe[part] - dBi[part]) / (2.0 * Bp_rev[part]), 1.0)
             dBp_dot = np.maximum(db_dot[part] + di_dot[part], 0.0)
             dBm_dot = np.abs(db_dot[part] - di_dot[part])
             q_dimless[part] = 0.5 * ((fp ** 2) * dBp_dot + (fm ** 2) * dBm_dot)
 
         if np.any(full):
-            # Fully reversed critical state: J*E = (Bp^2 / (2*mu0)) * [(1 + i^2)|b_dot| - 2*i*|i_dot|]
+            # Fully reversed critical state: J*E = (Bp_eff^2 / (2*mu0)) * [(1 + i^2)|b_dot| - 2*i*|i_dot|]
             q_dimless[full] = np.maximum(
                 (1.0 + i[full] ** 2) * db_dot[full] - 2.0 * i[full] * di_dot[full],
                 0.0,
             )
 
-        return np.maximum(0.0, (Bp ** 2 / (2.0 * MU0)) * q_dimless)
+        return np.maximum(0.0, (Bp_eff ** 2 / (2.0 * MU0)) * q_dimless)
 
     @staticmethod
     def build_trapezoidal_waveform(
@@ -455,8 +519,14 @@ class DoublePancakeACLossSolver:
         post_pulse_duration_s: float = 10.0,
         dt_s: float = 0.5,
         spatial_mode: str = "per_sample",
+        turn_temperatures_K: np.ndarray | None = None,
     ) -> DoublePancakeACLossSolution:
-        """Compute time- and turn-resolved AC losses for the double pancake."""
+        """Compute time- and turn-resolved AC losses for the double pancake.
+
+        Optionally accepts `turn_temperatures_K` with shape `(n_turns,)` or
+        `(n_turns, n_time)` (aligned with the double-pancake turn ordering) for
+        two-way electro-thermal coupling with `HeliumCoolingSolver`.
+        """
         if operating_current_A <= 0.0 or ramp_rate_A_per_s <= 0.0:
             raise ValueError("Operating current and ramp rate must be positive")
         if spatial_mode not in {"per_sample", "per_turn"}:
@@ -513,6 +583,23 @@ class DoublePancakeACLossSolver:
         turn_radii = np.zeros(n_turns, dtype=float)
         turn_lengths = np.zeros(n_turns, dtype=float)
         turn_power_W = np.zeros((n_turns, n_time), dtype=float)
+        turn_power_ss_W = np.zeros((n_turns, n_time), dtype=float)
+
+        t_peak_idx = int(np.argmin(np.abs(time_s - t_ramp)))
+        if turn_temperatures_K is not None:
+            turn_T_arr = np.asarray(turn_temperatures_K, dtype=float)
+            if turn_T_arr.ndim == 1:
+                if turn_T_arr.shape != (n_turns,):
+                    raise ValueError(f"turn_temperatures_K 1D shape must be ({n_turns},), got {turn_T_arr.shape}")
+            elif turn_T_arr.ndim == 2:
+                if turn_T_arr.shape != (n_turns, n_time):
+                    raise ValueError(
+                        f"turn_temperatures_K 2D shape must be ({n_turns}, {n_time}), got {turn_T_arr.shape}"
+                    )
+            else:
+                raise ValueError("turn_temperatures_K must be 1D or 2D")
+        else:
+            turn_T_arr = None
 
         power_hyst = np.zeros(n_time, dtype=float)
         power_coupl = np.zeros(n_time, dtype=float)
@@ -545,8 +632,19 @@ class DoublePancakeACLossSolver:
             ) * field_scale
             raw_b_tot = np.array([s.Bmag_T for s in turn_samples], dtype=float) * field_scale
 
+            # Per-turn temperature history for electro-thermal coupling (defaults to scalar temperature_K)
+            if turn_T_arr is None:
+                T_turn_time: float | np.ndarray = float(temperature_K)
+                T_turn_peak = float(temperature_K)
+            elif turn_T_arr.ndim == 1:
+                T_turn_time = float(turn_T_arr[t_pos])
+                T_turn_peak = float(turn_T_arr[t_pos])
+            else:
+                T_turn_time = turn_T_arr[t_pos]
+                T_turn_peak = float(turn_T_arr[t_pos, t_peak_idx])
+
             # Track conservative minimum local tape Ic at peak current (for compatibility/constraints)
-            local_tape_ics = np.asarray(self.tape.critical_current(temperature_K, raw_b_tot), dtype=float)
+            local_tape_ics = np.asarray(self.tape.critical_current(T_turn_peak, raw_b_tot), dtype=float)
             minimum_tape_ic = min(minimum_tape_ic, float(np.min(local_tape_ics)))
 
             if spatial_mode == "per_turn":
@@ -573,16 +671,21 @@ class DoublePancakeACLossSolver:
             B_tot = b_tot_pts[:, None] * frac[None, :]
             I_s = np.broadcast_to(i_stack_wave[None, :], Be.shape)
             I_dot = np.broadcast_to(i_dot_wave[None, :], Be.shape)
+            T_grid = (
+                T_turn_time[None, :]
+                if isinstance(T_turn_time, np.ndarray)
+                else float(T_turn_time)
+            )
 
-            Ic_stack = n_tapes * np.asarray(self.tape.critical_current(temperature_K, B_tot), dtype=float)
+            Ic_stack = n_tapes * np.asarray(self.tape.critical_current(T_grid, B_tot), dtype=float)
             Bp = self.stack_penetration_field_T(Ic_stack, stack_width, stack_height)
 
             ratios = I_s / np.maximum(Ic_stack, 1e-12)
             max_current_ratio = max(max_current_ratio, float(np.max(ratios)))
             if float(np.max(ratios)) >= 1.0:
                 raise ValueError(
-                    f"Operating current exceeds stack Ic at T={temperature_K:.2f} K "
-                    f"on turn {turn_index + 1} (max I/Ic = {float(np.max(ratios)):.3f})"
+                    f"Operating current exceeds stack Ic on turn {turn_index + 1} "
+                    f"(T_peak={T_turn_peak:.2f} K, max I/Ic = {float(np.max(ratios)):.3f})"
                 )
 
             # 1. HTS hysteresis [W/m^3] -> [W] summed over weighted stack points
@@ -597,9 +700,17 @@ class DoublePancakeACLossSolver:
                     Bp[:, m_up],
                 )
             if np.any(m_dn):
-                Ic_peak = n_tapes * np.asarray(self.tape.critical_current(temperature_K, b_tot_pts), dtype=float)
-                Bp_peak = self.stack_penetration_field_T(Ic_peak, stack_width, stack_height)
-                Bi_peak = Bp_peak * np.clip((operating_current_A / n_slots) / np.maximum(Ic_peak, 1e-12), 0.0, 1.0 - 1e-9)
+                T_dn = T_turn_time[None, m_dn] if isinstance(T_turn_time, np.ndarray) else float(T_turn_time)
+                Bp_rev_dn, Bp_eff_dn = self.kim_return_penetration_fields(
+                    Be[:, m_dn], T_dn, n_tapes, stack_width, stack_height
+                )
+                _, Bp_eff_pk = self.kim_return_penetration_fields(
+                    b_ext_pts, T_turn_peak, n_tapes, stack_width, stack_height
+                )
+                Ic_peak = n_tapes * np.asarray(self.tape.critical_current(T_turn_peak, b_tot_pts), dtype=float)
+                Bi_peak = Bp_eff_pk * np.clip(
+                    (operating_current_A / n_slots) / np.maximum(Ic_peak, 1e-12), 0.0, 1.0 - 1e-9
+                )
                 q_hyst[:, m_dn] = self.hysteresis_power_density_ramp_down(
                     Be[:, m_dn],
                     I_s[:, m_dn],
@@ -609,12 +720,14 @@ class DoublePancakeACLossSolver:
                     I_dot[:, m_dn],
                     Ic_stack[:, m_dn],
                     Bp[:, m_dn],
+                    Bp_rev_T=Bp_rev_dn,
+                    Bp_eff_T=Bp_eff_dn,
                 )
 
             p_turn_hyst = (stack_weights @ q_hyst) * stack_area * turn_length
 
             # 2. Inter-tape coupling (twist-averaged in-plane slew <B_dot_b^2> = 0.5 * B_dot^2)
-            rho_cu_pts = np.asarray(copper_resistivity(temperature_K, B_tot, rrr=self.copper_rrr), dtype=float)
+            rho_cu_pts = np.asarray(copper_resistivity(T_grid, B_tot, rrr=self.copper_rrr), dtype=float)
             p_coupl_per_m_pts = (coupl_prefactor / rho_cu_pts) * (0.5 * (Be_dot ** 2))
             p_turn_coupl = (stack_weights @ p_coupl_per_m_pts) * turn_length
 
@@ -623,7 +736,7 @@ class DoublePancakeACLossSolver:
             b_tot_turn = float(np.mean(raw_b_tot))
             b_dot_turn_sq = (b_ext_turn * dfrac_dt) ** 2
             rho_cu_turn = np.asarray(
-                copper_resistivity(temperature_K, b_tot_turn * frac, rrr=self.copper_rrr),
+                copper_resistivity(T_turn_time, b_tot_turn * frac, rrr=self.copper_rrr),
                 dtype=float,
             )
             p_turn_eddy_cu = (geom_cu_total / rho_cu_turn) * b_dot_turn_sq * turn_length
@@ -631,6 +744,7 @@ class DoublePancakeACLossSolver:
 
             p_turn_tot = p_turn_hyst + p_turn_coupl + p_turn_eddy_cu + p_turn_eddy_ss
             turn_power_W[t_pos, :] = p_turn_tot
+            turn_power_ss_W[t_pos, :] = p_turn_eddy_ss
 
             power_hyst += p_turn_hyst
             power_coupl += p_turn_coupl
@@ -685,11 +799,12 @@ class DoublePancakeACLossSolver:
         average_power = energy_total / max(cycle_duration, 1e-12)
         peak_idx = int(np.argmax(power_total))
         peak_up = float(np.max(power_total[m_up])) if np.any(m_up) else 0.0
+        peak_dn = float(np.max(power_total[m_dn])) if np.any(m_dn) else 0.0
 
         return DoublePancakeACLossSolution(
             operating_current_A=float(operating_current_A),
             ramp_rate_A_per_s=float(ramp_rate_A_per_s),
-            temperature_K=float(temperature_K),
+            temperature_K=float(temperature_K if turn_T_arr is None else np.mean(turn_T_arr)),
             cycle_period_s=cycle_duration,
             energy_per_cycle_J=float(energy_total),
             average_power_W=float(average_power),
@@ -703,6 +818,7 @@ class DoublePancakeACLossSolver:
             peak_power_W=float(power_total[peak_idx]),
             peak_power_time_s=float(time_s[peak_idx]),
             peak_ramp_up_power_W=peak_up,
+            peak_ramp_down_power_W=peak_dn,
             peak_hysteresis_W=float(np.max(power_hyst)),
             peak_coupling_W=float(np.max(power_coupl)),
             peak_eddy_cu_W=float(np.max(power_eddy_cu)),
@@ -723,5 +839,6 @@ class DoublePancakeACLossSolver:
             turn_radii_m=turn_radii,
             turn_lengths_m=turn_lengths,
             turn_power_W=turn_power_W,
+            turn_power_ss_W=turn_power_ss_W,
             turn_energy_J=turn_energy_J,
         )

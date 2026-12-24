@@ -131,6 +131,79 @@ def check_1_analytical_residuals() -> None:
     err_eddy = 100.0 * abs(int_num - int_exact) / int_exact
     print(f"1C. Integrale B_dot^2 su rampa trapezoidale: num={int_num:.8f} | exact={int_exact:.8f} | err={err_eddy:.3e}%")
     assert err_eddy < 1e-10
+
+    # 1D. Field-dependent Kim slab ramp-down (14.4 -> 0 T) vs exact 1D space-time Kim ODE
+    tape_ref, cab_ref = build_reference_conductor()
+    sol_dummy = SolenoidBuilder._build_from_counts(
+        cab_ref, 0.50, 26 * cab_ref.conduit_side, REFERENCE_CURRENT_A, 10, 26
+    )
+    dp_dummy = DoublePancake.from_equatorial_rows(sol_dummy)
+    ac_helper = DoublePancakeACLossSolver(dp_dummy, ConductorFieldSolution(samples=()), tape_ref)
+    T_kim = 12.0
+    n_t = cab_ref.stack.N_tapes
+    W_t, D_t = tape_ref.width, cab_ref.stack.height
+    geom_factor = 1.0 + np.log(W_t / D_t)
+    a_eff = (D_t / np.pi) * geom_factor
+    Bm_kim = 14.4
+    Bdot_kim = Bm_kim / 250.0
+    nx = 200
+    x_grid = np.linspace(0.0, a_eff, nx)
+    dx = x_grid[1] - x_grid[0]
+
+    def jc_eff(B_val: float | np.ndarray) -> float | np.ndarray:
+        return n_t * tape_ref.critical_current(T_kim, np.abs(B_val)) / (W_t * D_t)
+
+    B_prof = np.zeros(nx)
+    B_prof[0] = Bm_kim
+    for k in range(nx - 1):
+        k1 = -MU0 * jc_eff(B_prof[k])
+        k2 = -MU0 * jc_eff(B_prof[k] + 0.5 * dx * k1)
+        B_prof[k + 1] = max(0.0, B_prof[k] + dx * k2)
+
+    nt_dn = 400
+    Be_dn_grid = np.linspace(Bm_kim, 0.0, nt_dn + 1)
+    dt_dn = 250.0 / nt_dn
+    Q_kim_ode = 0.0
+    q_ode_end = 0.0
+    for n in range(1, nt_dn + 1):
+        B_old = B_prof.copy()
+        B_new = np.empty(nx)
+        B_new[0] = Be_dn_grid[n]
+        for k in range(nx - 1):
+            k1 = MU0 * jc_eff(B_new[k])
+            k2 = MU0 * jc_eff(B_new[k] + 0.5 * dx * k1)
+            B_new[k + 1] = min(B_old[k + 1], B_new[k] + dx * k2)
+        dB_dt_x = (B_old - B_new) / dt_dn
+        E_x = np.cumsum(dB_dt_x[::-1])[::-1] * dx
+        E_x[-1] = 0.0
+        B_mid = 0.5 * (B_old + B_new)
+        q_n = float(np.trapezoid(jc_eff(B_mid) * E_x * (dB_dt_x > 1e-12), x_grid) / a_eff)
+        Q_kim_ode += q_n * dt_dn
+        q_ode_end = q_n
+        B_prof = B_new
+
+    Ic_dn_k = n_t * np.asarray(tape_ref.critical_current(T_kim, Be_dn_grid), dtype=float)
+    Bp_dn_k = DoublePancakeACLossSolver.stack_penetration_field_T(Ic_dn_k, W_t, D_t)
+    Bp_rev_k, Bp_eff_k = ac_helper.kim_return_penetration_fields(Be_dn_grid, T_kim, n_t, W_t, D_t)
+    q_kim_closed = DoublePancakeACLossSolver.hysteresis_power_density_ramp_down(
+        Be_dn_grid,
+        np.zeros_like(Be_dn_grid),
+        np.full_like(Be_dn_grid, Bm_kim),
+        np.zeros_like(Be_dn_grid),
+        np.full_like(Be_dn_grid, -Bdot_kim),
+        np.zeros_like(Be_dn_grid),
+        Ic_dn_k,
+        Bp_dn_k,
+        Bp_rev_T=Bp_rev_k,
+        Bp_eff_T=Bp_eff_k,
+    )
+    Q_kim_closed = float(np.trapezoid(q_kim_closed, dx=dt_dn))
+    err_kim_Q = 100.0 * abs(Q_kim_closed - Q_kim_ode) / Q_kim_ode
+    err_kim_end = 100.0 * abs(float(q_kim_closed[-1]) - q_ode_end) / q_ode_end
+    print("1D. Kim trapped-flux ramp-down (14.4 -> 0 T, T=12 K) vs ODE 1D esatta:")
+    print(f"    Energia   : closed={Q_kim_closed/1e6:.4f} MJ/m^3 | ODE={Q_kim_ode/1e6:.4f} MJ/m^3 | err={err_kim_Q:.2f}%")
+    print(f"    q(Be=0 T) : closed={q_kim_closed[-1]/1e3:.2f} kW/m^3 | ODE={q_ode_end/1e3:.2f} kW/m^3 | err={err_kim_end:.2f}%")
+    assert err_kim_Q < 2.0 and err_kim_end < 3.0
     print("CHECK 1: PASS\n")
 
 
@@ -195,8 +268,12 @@ def check_2_energy_balance(
                 f"{P_pk:11.3f} {E_j/s.cycle_period_s:11.3f}"
             )
         print(
-            f"Picco potenza rampa salita : {s.peak_ramp_up_power_W:.2f} W | "
+            f"Picco potenza salita / discesa: {s.peak_ramp_up_power_W:.2f} W / {s.peak_ramp_down_power_W:.2f} W | "
             f"Picco globale: {s.peak_power_W:.2f} W a t={s.peak_power_time_s:.1f} s"
+        )
+        print(
+            f"Rapporto isteresi discesa/salita: {s.energy_hysteresis_down_J / max(s.energy_hysteresis_up_J, 1e-12):.3f} "
+            f"(atteso < 1.0, no picco spurio a t=505 s)"
         )
         print(
             f"Max I_stack / Ic_stack     : {s.max_current_ratio:.4f} (< 1.0) | "
@@ -339,7 +416,11 @@ def check_4_constraints_and_parametric(
     print(f"    Max |P| in hold (250-255 s)            : {max_hold:.3e} W (atteso 0)")
     print(f"    Max |P| in post-pulse (505-515 s)      : {max_post:.3e} W (atteso 0)")
     print(f"    Vincolo subcritico max(I/Ic) < 1       : {sol_15.max_current_ratio:.4f} < 1 -> PASS")
+    dn_up_ratio = sol_15.energy_hysteresis_down_J / sol_15.energy_hysteresis_up_J
+    no_end_spike = sol_15.peak_ramp_down_power_W <= sol_15.peak_ramp_up_power_W
+    print(f"    Isteresi discesa < salita (fisico)     : ratio={dn_up_ratio:.3f} < 1.0, P_dn,pk <= P_up,pk: {no_end_spike}")
     assert all_finite and all_nonneg and max_hold == 0.0 and max_post == 0.0 and sol_15.max_current_ratio < 1.0
+    assert dn_up_ratio < 1.0 and no_end_spike
 
     # 4B. Parametric cable configuration test (confirming easy cable changes later!)
     print("\n4B. Test parametrico al variare della configurazione del cavo (stessa mappa DP, T=15 K):")

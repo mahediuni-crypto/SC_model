@@ -12,6 +12,16 @@ SOLENOID_INNER_RADIUS_M = 0.50
 SOLENOID_MAX_HEIGHT_M = 1.50
 CURRENT_RAMP_RATE_A_PER_S = 0.2e3
 
+# Operating pulse & supercritical-helium cooling defaults (Lab_Data/HTS_Design.txt)
+REQUIRED_TEMPERATURE_MARGIN_K = 5.0
+COOLING_INLET_TEMPERATURE_K = 10.0  # Within [4.5, 50] K
+COOLING_INLET_PRESSURE_PA = 10.0e5  # Within [5, 20] bar
+COOLING_MAX_MASS_FLOW_KG_PER_S = 15.0e-3  # 15 g/s maximum available flow
+PULSE_HOLD_DURATION_S = 5.0
+PULSE_POST_DURATION_S = 10.0
+AC_LOSS_DT_S = 0.5
+COOLING_CELLS_PER_TURN = 8
+
 
 def build_reference_conductor() -> tuple[HTSTape, StackedSlotCable]:
     """Build the conductor selected by the project's reference sizing inputs."""

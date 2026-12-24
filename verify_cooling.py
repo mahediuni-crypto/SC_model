@@ -290,7 +290,8 @@ def check_2_energy_balance_and_sizing(
         )
         print(
             f"  Hot spot termico T_solid,max   : {c.max_solid_temperature_K:.2f} K a s={c.max_solid_temp_position_m:.2f} m, "
-            f"t={c.max_solid_temp_time_s:.1f} s (T_He,max={c.max_helium_temperature_K:.2f} K)"
+            f"t={c.max_solid_temp_time_s:.1f} s (T_He,max={c.max_helium_temperature_K:.2f} K, "
+            f"T_SS,max={c.max_jacket_temperature_K:.2f} K)"
         )
         print(f"  T_out max / finale (t=515 s)   : {c.max_outlet_temperature_K:.2f} K / {c.final_outlet_temperature_K:.2f} K")
         print(
@@ -301,12 +302,14 @@ def check_2_energy_balance_and_sizing(
             f"  Reynolds / h_conv range        : Re = [{c.min_reynolds_number:.0f}, {c.max_reynolds_number:.0f}], "
             f"h = [{c.min_convection_h_W_m2K:.0f}, {c.max_convection_h_W_m2K:.0f}] W/(m^2*K)"
         )
+        print(f"  Iterazioni accoppiamento EM-TH : {c.em_thermal_iterations}")
         print("  Bilancio energetico 1D (totale DP = 2 rami simmetrici, 0-515 s):")
         print(f"    E_AC immessa                 : {c.energy_ac_in_J/1e3:8.4f} kJ (vs AC solver {ref_ac.energy_per_cycle_J/1e3:.4f} kJ)")
         print(f"    E_adv discreta (elio)        : {c.energy_advected_discrete_J/1e3:8.4f} kJ")
         print(f"    E_adv entalpica (CoolProp)   : {c.energy_advected_enthalpy_J/1e3:8.4f} kJ")
         print(f"    dE_accumulata elio           : {c.energy_stored_he_J/1e3:8.4f} kJ")
-        print(f"    dE_accumulata solido (Cu)    : {c.energy_stored_solid_J/1e3:8.4f} kJ")
+        print(f"    dE_accumulata Cu + HTS       : {c.energy_stored_solid_J/1e3:8.4f} kJ")
+        print(f"    dE_accumulata jacket SS      : {c.energy_stored_ss_J/1e3:8.4f} kJ")
         print(f"    Residuo bilancio discreto    : {c.discrete_energy_balance_rel_error*100:.3e}%")
         print(f"    Residuo bilancio entalpico   : {c.enthalpy_energy_balance_rel_error*100:.3f}%")
         assert c.discrete_energy_balance_rel_error < 1e-12
