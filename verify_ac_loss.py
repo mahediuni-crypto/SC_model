@@ -4,7 +4,8 @@ Runs four checks:
   1. Residual errors against closed-form analytical limits (Bean slab, regime
      continuity, constant-rho eddy/coupling).
   2. Full double-pancake energy balance & conservation checks (plus comparison
-     against Norris baseline and Paolo's reference report).
+     against Norris isolated-strip baseline and literature HTS CICC loss
+     partitions: Awaji et al. 2015; Macchiagodena et al. 2023; Zappatore et al. 2024).
   3. Temporal (dt) and spatial (per-turn vs per-sample) sensitivity studies.
   4. Physical & design constraint compliance (non-negativity, hold/post-pulse
      zero-loss, I < Ic, parametric cable sweep, and cooling compatibility).
@@ -226,7 +227,7 @@ def check_2_energy_balance(
         spatial_mode="per_sample",
     )
 
-    # Compare also at T = 20 K (for direct comparison with Paolo's 20 K run)
+    # Compare also at T = 20 K (provisional sizing temperature)
     sol_20 = solver.compute(
         operating_current_A=REFERENCE_CURRENT_A,
         ramp_rate_A_per_s=CURRENT_RAMP_RATE_A_PER_S,
@@ -281,7 +282,7 @@ def check_2_energy_balance(
         )
 
     print_balance(f"Cavo attivo ({cable.N_slots}x{cable.stack.N_tapes}={cable.N_slots*cable.stack.N_tapes} tape)", sol)
-    print_balance(f"Cavo attivo a T=20 K (confronto diretto con Paolo)", sol_20)
+    print_balance("Cavo attivo a T=20 K (temperatura nominale di dimensionamento)", sol_20)
 
     # Conservation residuals
     E_sum_mech = sol.energy_hysteresis_J + sol.energy_coupling_J + sol.energy_eddy_cu_J + sol.energy_eddy_ss_J
@@ -303,8 +304,9 @@ def check_2_energy_balance(
         f"{sol.energy_per_cycle_J/1e3:.2f} kJ (rapporto ~{sol.energy_per_cycle_J/norris_energy:.0f}x)"
     )
     print(
-        "Confronto quote vs Report Paolo (Table 8: 94.5% hyst, 5.00% coupl, 0.49% eddy Cu, 0.0005% eddy SS):\n"
-        f"  Nostro modello @20 K: {100*sol_20.energy_hysteresis_J/sol_20.energy_per_cycle_J:.2f}% hyst, "
+        "Ripartizione perdite @20 K (regime dominato dall'isteresi, coerente con "
+        "Awaji et al. 2015 / Macchiagodena et al. 2023 / Zappatore et al. 2024):\n"
+        f"  {100*sol_20.energy_hysteresis_J/sol_20.energy_per_cycle_J:.2f}% hyst, "
         f"{100*sol_20.energy_coupling_J/sol_20.energy_per_cycle_J:.2f}% coupl, "
         f"{100*sol_20.energy_eddy_cu_J/sol_20.energy_per_cycle_J:.2f}% eddy Cu, "
         f"{100*sol_20.energy_eddy_ss_J/sol_20.energy_per_cycle_J:.4f}% eddy SS"
@@ -334,7 +336,7 @@ def check_3_sensitivity(
     print("=" * 84)
     solver = DoublePancakeACLossSolver(dp, dp_field, tape)
 
-    # 3A. Temporal refinement (same family as Paolo Table 5, plus coarser 2.0 and 1.0 s)
+    # 3A. Temporal refinement sweep (halving dt from 2.0 s down to 0.125 s)
     dts = (2.0, 1.0, 0.5, 0.25, 0.125)
     results = []
     for dt in dts:

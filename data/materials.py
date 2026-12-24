@@ -23,7 +23,8 @@ HERMES_LIFT_FACTORS = {
 
 # Continuous, strictly monotonic scaling law fitted to all 101 points of
 # HERMES_LIFT_FACTORS (4.2 <= T <= 77.3 K, 0 <= B <= 20 T) with Tc = 92.0 K
-# (matching YBCO critical temperature in Paolo's reference report and lab data):
+# (REBCO/YBCO zero-field critical temperature matching Faraday Factory Hermes
+# Conductor Data Book, July 2025, and laboratory measurements):
 #
 #   L(T, B) = L0 * t^alpha * (1 + B / (B00 * t^alpha))^(-beta),  t = 1 - T / Tc
 #

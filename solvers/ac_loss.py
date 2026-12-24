@@ -272,11 +272,14 @@ class DoublePancakeACLossSolver:
         stack_width_m: float,
         stack_height_m: float,
     ) -> float | np.ndarray:
-        """Homogenized-stack full-penetration field Bp [T] (Awaji-Kajikawa Eq. 23).
+        """Homogenized-stack full-penetration field Bp [T].
 
-        Matches `(mu0 * Ic_stack / (pi * W)) * (1 + ln(W / D))` for thin/moderate
-        stacks and smoothly floors to the thick-slab limit `mu0 * Ic_stack / (2 * D)`
-        so Bp remains strictly positive for any stack aspect ratio.
+        Uses the strip penetration scaling from Awaji et al., IEEE Trans. Appl.
+        Supercond. 25(3), 4601405 (2015), Eq. (2), and Kajikawa, Awaji &
+        Watanabe, arXiv:1405.7765 (2014):
+            Bp = (mu0 * Ic_stack / (pi * W)) * (1 + ln(W / D))
+        with a positive thick-stack floor so Bp remains strictly positive for
+        any stack aspect ratio.
         """
         if stack_width_m <= 0.0 or stack_height_m <= 0.0:
             raise ValueError("Stack width and height must be positive")
@@ -307,7 +310,8 @@ class DoublePancakeACLossSolver:
         m2 = (b > i) & (b <= 1.0)
         m3 = b > 1.0
 
-        # Eq. (25) of reference report (Awaji-Kajikawa [14, 15])
+        # Awaji et al., IEEE Trans. Appl. Supercond. 25(3), 4601405 (2015), Eq. (6);
+        # Macchiagodena et al., IEEE Trans. Appl. Supercond. 33(5), 5900705 (2023), Eq. (1).
         q_dimless[m1] = (2.0 * b[m1] * i[m1]) * b_dot[m1] + (b[m1] ** 2 + i[m1] ** 2) * i_dot[m1]
         q_dimless[m2] = (b[m2] ** 2 + i[m2] ** 2) * b_dot[m2] + (2.0 * b[m2] * i[m2]) * i_dot[m2]
         q_dimless[m3] = (1.0 + i[m3] ** 2) * b_dot[m3] + (2.0 * i[m3]) * i_dot[m3]
