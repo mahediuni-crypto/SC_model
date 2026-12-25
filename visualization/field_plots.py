@@ -19,62 +19,169 @@ def plot_bfield(
     conductor_field: ConductorFieldSolution | None = None,
     target_field_T: float = 15.0,
 ):
-    """Plot magnetic field solution."""
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
-    fig.suptitle("Magnetic Field  B(r, z)", fontsize=13, fontweight='bold')
+    """Plot a 2x2 magnetic-field summary (2D map, conductor distribution, radial & axial cuts)."""
+    fig, axes = plt.subplots(2, 2, figsize=(14.5, 10.0))
+    fig.suptitle("Solenoid Magnetic Field Diagnostics  B(r, z)", fontsize=14, fontweight='bold')
 
     R2d, Z2d = np.meshgrid(sol.r, sol.z, indexing='ij')
     z_min_cm, z_max_cm = float(sol.z[0] * 100), float(sol.z[-1] * 100)
     r_max_cm = float(sol.r[-1] * 100)
+    r_in_cm = solenoid.r_inner * 100
+    r_out_cm = solenoid.r_outer * 100
+    half_h_cm = solenoid.height / 2 * 100
 
-    # Panel 1: Background |B| magnitude and field lines
-    ax = axes[0]
+    # ------------------------------------------------------------------
+    # Panel (0, 0): 2D background |B| magnitude and field lines
+    # ------------------------------------------------------------------
+    ax = axes[0, 0]
     bmag_max = float(np.nanmax(sol.Bmag))
     bmag_levels = np.linspace(0.0, max(bmag_max, 1e-6), 41)
-    cm = ax.contourf(Z2d*100, R2d*100, sol.Bmag, levels=bmag_levels, cmap='plasma')
-    plt.colorbar(cm, ax=ax, label='|B| (T)', shrink=0.85)
-    ax.streamplot(sol.z*100, sol.r*100,
-                  sol.Bz, sol.Br,
-                  color='white', density=1.0,
-                  linewidth=0.6, arrowsize=0.8)
+    cm = ax.contourf(Z2d * 100, R2d * 100, sol.Bmag, levels=bmag_levels, cmap='plasma')
+    plt.colorbar(cm, ax=ax, label='|B| (T)', shrink=0.92)
+    ax.streamplot(
+        sol.z * 100,
+        sol.r * 100,
+        sol.Bz,
+        sol.Br,
+        color='white',
+        density=1.0,
+        linewidth=0.65,
+        arrowsize=0.8,
+    )
     ax.add_patch(plt.Rectangle(
-        (-solenoid.height/2*100, solenoid.r_inner*100),
-        solenoid.height*100, (solenoid.r_outer - solenoid.r_inner)*100,
-        fc='none', ec='cyan', lw=1.5, ls='--', label='Winding'))
-    if conductor_field is not None:
+        (-half_h_cm, r_in_cm),
+        solenoid.height * 100,
+        r_out_cm - r_in_cm,
+        fc='none', ec='cyan', lw=1.6, ls='--', label='Winding',
+    ))
+    if conductor_field is not None and conductor_field.samples:
         peak = conductor_field.peak
-        ax.scatter(peak.z_m * 100, peak.r_m * 100, marker="*", s=150,
-                   c="white", edgecolors="black", linewidths=0.8, zorder=5,
-                   label=f"Coupled peak {peak.Bmag_T:.3f} T")
+        ax.scatter(
+            peak.z_m * 100, peak.r_m * 100, marker="*", s=160,
+            c="white", edgecolors="black", linewidths=0.8, zorder=5,
+            label=f"Coupled peak ({peak.Bmag_T:.2f} T)",
+        )
     ax.set_xlim(z_min_cm, z_max_cm)
     ax.set_ylim(0.0, r_max_cm)
-    ax.set_xlabel("z (cm)"); ax.set_ylabel("r (cm)")
-    ax.set_title("Solenoid background |B| + field lines")
-    ax.legend(fontsize=8, loc='upper right')
+    ax.set_xlabel("z (cm)")
+    ax.set_ylabel("r (cm)")
+    ax.set_title("Background |B| map & field lines")
+    ax.legend(fontsize=8.5, loc='upper right', framealpha=0.9)
 
-    # Panel 2: Background signed Bz (full range, no high-field clipping)
-    ax = axes[1]
-    vmax = float(np.nanmax(np.abs(sol.Bz)))
-    vmax = max(vmax, 1e-6)
-    cm2 = ax.contourf(Z2d*100, R2d*100, sol.Bz,
-                      levels=np.linspace(-vmax, vmax, 41), cmap='RdBu_r')
-    plt.colorbar(cm2, ax=ax, label='Bz (T)', shrink=0.85)
-    ax.add_patch(plt.Rectangle(
-        (-solenoid.height/2*100, solenoid.r_inner*100),
-        solenoid.height*100, (solenoid.r_outer - solenoid.r_inner)*100,
-        fc='none', ec='black', lw=1.4, ls='--', label='Winding'))
-    ax.set_xlim(z_min_cm, z_max_cm)
-    ax.set_ylim(0.0, r_max_cm)
-    ax.set_xlabel("z (cm)"); ax.set_ylabel("r (cm)")
-    ax.set_title("Solenoid background Bz (signed)")
-    ax.legend(fontsize=8, loc='upper right')
+    # ------------------------------------------------------------------
+    # Panel (0, 1): Coupled conductor |B| vs r colored by |z| (or Br map fallback)
+    # ------------------------------------------------------------------
+    ax = axes[0, 1]
+    if conductor_field is not None and conductor_field.samples:
+        r_samples_cm = np.array([s.r_m * 100.0 for s in conductor_field.samples])
+        abs_z_samples_cm = np.array([abs(s.z_m) * 100.0 for s in conductor_field.samples])
+        bmag_samples_T = np.array([s.Bmag_T for s in conductor_field.samples])
 
-    # Panel 3: Axial Bz profiles (symmetry axis vs inner bore wall) + conductor limit
-    ax = axes[2]
-    Bz_axis = sol.Bz[0, :]
+        # Draw higher-|z| (end) samples first so equatorial midplane points remain visible on top
+        order = np.argsort(-abs_z_samples_cm)
+        sc = ax.scatter(
+            r_samples_cm[order],
+            bmag_samples_T[order],
+            c=abs_z_samples_cm[order],
+            cmap='viridis_r',
+            s=8,
+            alpha=0.65,
+            edgecolors='none',
+            rasterized=True,
+        )
+        plt.colorbar(sc, ax=ax, label='|z| from midplane (cm)', shrink=0.92)
+
+        peak = conductor_field.peak
+        ax.axhline(
+            target_field_T, color='#DC2626', ls='--', lw=1.4,
+            label=f"Conductor limit ({target_field_T:g} T)",
+        )
+        ax.scatter(
+            peak.r_m * 100.0, peak.Bmag_T, marker="*", s=180,
+            c="#FFD166", edgecolors="black", linewidths=0.9, zorder=6,
+            label=f"Coupled peak ({peak.Bmag_T:.2f} T at r={peak.r_m*100:.1f} cm)",
+        )
+        r_pad = max(1.0, 0.06 * (r_out_cm - r_in_cm))
+        ax.set_xlim(r_in_cm - r_pad, r_out_cm + r_pad)
+        ax.set_ylim(0.0, max(target_field_T, peak.Bmag_T) + 1.2)
+        ax.set_xlabel("r (cm)")
+        ax.set_ylabel("Coupled |B| on HTS stacks (T)")
+        ax.set_title("Conductor field distribution vs radius (incl. self-field)")
+        ax.legend(fontsize=8.5, loc='upper right', framealpha=0.9)
+        ax.grid(alpha=0.3)
+    else:
+        br_max = float(np.nanmax(np.abs(sol.Br)))
+        br_max = max(br_max, 1e-6)
+        cm2 = ax.contourf(
+            Z2d * 100, R2d * 100, sol.Br,
+            levels=np.linspace(-br_max, br_max, 41), cmap='RdBu_r',
+        )
+        plt.colorbar(cm2, ax=ax, label='Br (T)', shrink=0.92)
+        ax.add_patch(plt.Rectangle(
+            (-half_h_cm, r_in_cm),
+            solenoid.height * 100,
+            r_out_cm - r_in_cm,
+            fc='none', ec='black', lw=1.4, ls='--', label='Winding',
+        ))
+        ax.set_xlim(z_min_cm, z_max_cm)
+        ax.set_ylim(0.0, r_max_cm)
+        ax.set_xlabel("z (cm)")
+        ax.set_ylabel("r (cm)")
+        ax.set_title("Background radial field Br (fringing)")
+        ax.legend(fontsize=8.5, loc='upper right', framealpha=0.9)
+
+    # ------------------------------------------------------------------
+    # Panel (1, 0): Radial profile Bz(r) at equatorial plane z = 0
+    # ------------------------------------------------------------------
+    ax = axes[1, 0]
+    r_profile = np.linspace(0.0, sol.r[-1], 300)
+    field_solver = BFieldSolver(solenoid) if solenoid.layers else None
+    if field_solver is not None:
+        _, Bz_radial = field_solver.field_at_points(
+            r_profile,
+            np.zeros_like(r_profile),
+        )
+    else:
+        r_profile = sol.r
+        z0_idx = int(np.argmin(np.abs(sol.z)))
+        Bz_radial = sol.Bz[:, z0_idx]
+
+    ax.axvspan(r_in_cm, r_out_cm, alpha=0.12, color='steelblue', label='Winding span')
+    ax.axhline(0.0, color='black', ls=':', lw=1.0, alpha=0.7)
+    ax.axhline(
+        target_field_T, color='gray', ls='--', lw=1.2,
+        label=f"Conductor limit ({target_field_T:g} T)",
+    )
+    ax.plot(
+        r_profile * 100, Bz_radial, color='#1D4ED8', lw=2.0,
+        label=(
+            f"Bz(r, z=0) [axis {Bz_radial[0]:.2f} T, "
+            f"max {Bz_radial.max():.2f} T, min {Bz_radial.min():.2f} T]"
+        ),
+    )
+    peak_y_rad = max(target_field_T, float(Bz_radial.max()))
+    if conductor_field is not None and conductor_field.samples:
+        peak = conductor_field.peak
+        peak_y_rad = max(peak_y_rad, peak.Bmag_T)
+        ax.scatter(
+            peak.r_m * 100, peak.Bmag_T, marker="*", s=160,
+            c="#FFD166", edgecolors="black", linewidths=0.8, zorder=5,
+            label=f"Coupled conductor peak ({peak.Bmag_T:.2f} T)",
+        )
+    ax.set_xlim(0.0, r_max_cm)
+    ax.set_ylim(min(-1.0, float(Bz_radial.min()) - 1.0), peak_y_rad + 1.4)
+    ax.set_xlabel("r (cm)")
+    ax.set_ylabel("Axial field Bz (T)")
+    ax.set_title("Equatorial radial profile Bz(r, z=0)")
+    ax.legend(fontsize=8.0, loc='upper right', framealpha=0.9)
+    ax.grid(alpha=0.3)
+
+    # ------------------------------------------------------------------
+    # Panel (1, 1): Axial profile Bz(z) (symmetry axis vs inner bore)
+    # ------------------------------------------------------------------
+    ax = axes[1, 1]
     z_profile = np.linspace(sol.z[0], sol.z[-1], 240)
-    if solenoid.layers:
-        field_solver = BFieldSolver(solenoid)
+    if field_solver is not None:
         _, Bz_inner = field_solver.field_at_points(
             np.full_like(z_profile, solenoid.r_inner),
             z_profile,
@@ -85,34 +192,42 @@ def plot_bfield(
         )
     else:
         z_profile = sol.z
-        Bz_axis_fine = Bz_axis
+        Bz_axis_fine = sol.Bz[0, :]
         r_inner_idx = int(np.argmin(np.abs(sol.r - solenoid.r_inner)))
         Bz_inner = sol.Bz[r_inner_idx, :]
 
-    ax.plot(z_profile*100, Bz_inner, color='#1D4ED8', lw=2.0,
-            label=f"Bz inner bore (r={solenoid.r_inner*100:.0f} cm, max {Bz_inner.max():.2f} T)")
-    ax.plot(z_profile*100, Bz_axis_fine, color='#FF6B35', lw=2.0,
-            label=f"Bz on axis (r=0, max {Bz_axis_fine.max():.2f} T)")
-    ax.axhline(target_field_T, color='gray', ls='--', lw=1.2,
-               label=f"Conductor limit ({target_field_T:g} T)")
+    ax.axvspan(-half_h_cm, half_h_cm, alpha=0.12, color='steelblue', label='Winding span')
+    ax.plot(
+        z_profile * 100, Bz_inner, color='#1D4ED8', lw=2.0,
+        label=f"Bz inner bore (r={r_in_cm:.0f} cm, max {Bz_inner.max():.2f} T)",
+    )
+    ax.plot(
+        z_profile * 100, Bz_axis_fine, color='#FF6B35', lw=2.0,
+        label=f"Bz on axis (r=0, max {Bz_axis_fine.max():.2f} T)",
+    )
+    ax.axhline(
+        target_field_T, color='gray', ls='--', lw=1.2,
+        label=f"Conductor limit ({target_field_T:g} T)",
+    )
     peak_y = max(target_field_T, float(Bz_inner.max()))
-    if conductor_field is not None:
+    if conductor_field is not None and conductor_field.samples:
         peak = conductor_field.peak
         peak_y = max(peak_y, peak.Bmag_T)
-        ax.scatter(peak.z_m * 100, peak.Bmag_T, marker="*", s=150,
-                   c="#FFD166", edgecolors="black", linewidths=0.8, zorder=5,
-                   label=f"Coupled conductor peak ({peak.Bmag_T:.2f} T)")
-    ax.axvspan(-solenoid.height/2*100, solenoid.height/2*100,
-               alpha=0.10, color='steelblue', label='Winding span')
+        ax.scatter(
+            peak.z_m * 100, peak.Bmag_T, marker="*", s=160,
+            c="#FFD166", edgecolors="black", linewidths=0.8, zorder=5,
+            label=f"Coupled conductor peak ({peak.Bmag_T:.2f} T)",
+        )
     ax.set_xlim(z_min_cm, z_max_cm)
     y_min = min(float(Bz_axis_fine.min()), float(Bz_inner.min()))
-    ax.set_ylim(max(0.0, y_min - 1.0), peak_y + 1.2)
-    ax.set_xlabel("z (cm)"); ax.set_ylabel("Magnetic field (T)")
-    ax.set_title("Axial field profile (axis vs inner bore)")
-    ax.legend(fontsize=7.5, loc='lower center', framealpha=0.9)
+    ax.set_ylim(max(0.0, y_min - 1.0), peak_y + 1.4)
+    ax.set_xlabel("z (cm)")
+    ax.set_ylabel("Axial field Bz (T)")
+    ax.set_title("Axial field profile Bz(z) (axis vs inner bore)")
+    ax.legend(fontsize=8.0, loc='lower center', framealpha=0.9)
     ax.grid(alpha=0.3)
 
-    plt.tight_layout()
+    plt.tight_layout(rect=[0.0, 0.0, 1.0, 0.96])
     plt.savefig("solenoid_bfield.png", dpi=150, bbox_inches='tight')
     plt.show()
     print("Saved: solenoid_bfield.png")

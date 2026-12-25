@@ -53,34 +53,12 @@ from geometry.solenoid_builder import SolenoidBuilder
 from solvers.ac_loss import DoublePancakeACLossSolver
 from solvers.conductor_field import ConductorFieldSample, ConductorFieldSolution
 from solvers.cooling import HeliumCoolingSolver
+from utils.design_state import load_active_design
 
 
 T_AMBIENT_K = 300.0
 ETA_CARNOT_REAL = 0.25  # Typical large-scale He cryoplant fraction of Carnot (20-30%, Strobridge/ITER)
 ETA_COLD_PUMP = 0.70    # Cold circulator hydraulic efficiency
-
-
-def load_cached_dp_field(csv_path: str = "double_pancake_field.csv") -> ConductorFieldSolution:
-    raw = np.loadtxt(csv_path, delimiter=",", skiprows=1)
-    samples = tuple(
-        ConductorFieldSample(
-            turn_index=int(r[0]) - 1,
-            stack_index=int(r[1]) - 1,
-            local_x_m=float(r[2]),
-            local_y_m=float(r[3]),
-            r_m=float(r[4]),
-            z_m=float(r[5]),
-            solenoid_Br_T=float(r[6]),
-            solenoid_Bz_T=float(r[7]),
-            cable_Br_T=float(r[8]),
-            cable_Bz_T=float(r[9]),
-            Br_T=float(r[10]),
-            Bz_T=float(r[11]),
-            Bmag_T=float(r[12]),
-        )
-        for r in raw
-    )
-    return ConductorFieldSolution(samples=samples)
 
 
 def solve_operating_point(
@@ -453,12 +431,8 @@ def make_plots(
 
 def main() -> None:
     t0 = time.perf_counter()
-    tape, cable = build_reference_conductor()
-    sol = SolenoidBuilder._build_from_counts(
-        cable, 0.50, 26 * cable.conduit_side, REFERENCE_CURRENT_A, 10, 26
-    )
-    dp = DoublePancake.from_equatorial_rows(sol)
-    dp_field = load_cached_dp_field("double_pancake_field.csv")
+    tape, cable, sol, dp, dp_field = load_active_design()
+    nr, nz = sol.n_radial, sol.n_axial
     ac_solver = DoublePancakeACLossSolver(dp, dp_field, tape)
     cooling_solver = HeliumCoolingSolver(
         double_pancake=dp,
@@ -505,6 +479,17 @@ def main() -> None:
         ("6×52 (312 tapes)", 6, 52, [4.5, 6.0, 8.0, 10.0, 12.0, 13.0, 14.0, 15.0]),
         ("6×60 (360 tapes)", 6, 60, [4.5, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 17.0, 18.0, 18.5]),
     ]
+    active_pair = (cable.N_slots, cable.stack.N_tapes)
+    if all((ns, nt) != active_pair for _, ns, nt, _ in cable_specs):
+        cable_specs.insert(
+            0,
+            (
+                f"{cable.N_slots}×{cable.stack.N_tapes} ({cable.N_slots * cable.stack.N_tapes} tapes, active)",
+                cable.N_slots,
+                cable.stack.N_tapes,
+                [4.5, 6.0, 8.0, 10.0, 12.0, 13.0, 14.0, 14.5, 16.0],
+            ),
+        )
     cable_curves: dict[str, list[dict]] = {}
     csv_cable_rows: list[tuple] = []
     for label, n_slots, n_tapes, T_list in cable_specs:
@@ -518,7 +503,7 @@ def main() -> None:
             helium_channel_diameter=cable.helium_channel_diameter,
         )
         sol_i = SolenoidBuilder._build_from_counts(
-            cab_i, 0.50, 26 * cab_i.conduit_side, REFERENCE_CURRENT_A, 10, 26
+            cab_i, sol.r_inner, nz * cab_i.conduit_side, REFERENCE_CURRENT_A, nr, nz
         )
         dp_i = DoublePancake.from_equatorial_rows(sol_i)
         ac_i = DoublePancakeACLossSolver(dp_i, dp_field, tape)

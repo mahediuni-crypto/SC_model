@@ -1,0 +1,8 @@
+Mechanism,Energy_per_cycle_kJ,Share_pct,Average_power_W,Peak_power_W
+HTS hysteresis (ramp-up),24.0636,53.85,46.725,
+HTS hysteresis (ramp-down),17.3356,38.79,33.661,
+HTS hysteresis (total),41.3992,92.64,80.387,140.934
+Inter-tape coupling,3.1909,7.14,6.196,12.506
+Copper former eddy,0.0968,0.22,0.188,0.379
+SS jacket eddy,0.0008,0.00,0.002,0.002
+Total AC loss,44.6877,100.00,86.772,144.647

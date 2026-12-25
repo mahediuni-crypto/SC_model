@@ -1,0 +1,36 @@
+Category,Parameter,Value,Unit
+Conductor,Tape width,4.00,mm
+Conductor,Tape total thickness,0.100,mm
+Conductor,REBCO layer thickness,2.50,um
+Conductor,"Tape Ic (77 K, self-field)",120.0,A
+Conductor,Number of CICC slots,8,-
+Conductor,Tapes per slot,38,-
+Conductor,Total HTS tapes,304,-
+Conductor,Stack dimensions (w x h),4.00 x 3.80,mm
+Conductor,SS jacket outer diameter,27.70,mm
+Conductor,SS jacket thickness,2.00,mm
+Conductor,Helium channel diameter,7.00,mm
+Area,Total cable cross-section,602.63,mm^2 (100.0%)
+Area,Stainless-steel jacket,161.48,mm^2 (26.8%)
+Area,Copper former (net),281.07,mm^2 (46.6%)
+Area,HTS stacks (gross),121.60,mm^2 (20.2%)
+Area,  - REBCO superconductor,3.04,mm^2 (0.50%)
+Area,  - Tape copper stabilizer,12.16,mm^2 (2.02%)
+Area,  - Tape Hastelloy substrate,48.64,mm^2 (8.07%)
+Area,Central helium channel,38.48,mm^2 (6.4%)
+Area,Internal He void fraction,8.72,%
+Winding,Radial layers (Nr),10,-
+Winding,Axial layers (Nz),26,-
+Winding,Total turns (Nr x Nz),260,-
+Winding,Inner bore radius (r_in),0.5000,m
+Winding,Outer winding radius (r_out),0.7770,m
+Winding,Radial build (dr),0.2770,m
+Winding,Winding height (H),0.7202,m
+Winding,Double-pancake cable length,80.236,m
+EM,Operating current (I_op),50.00,kA
+EM,Total Ampere-turns (NI),13.000,MA-turns
+EM,Coupled peak conductor field (B_peak),14.9404,T
+EM,"Cable Ic at 20 K, B_peak",50.332,kA
+EM,"Cable T_cs at B_peak, I_op",20.19,K
+EM,Total series inductance (L_tot),66.639,mH
+EM,Stored magnetic energy (0.5 L I^2),83.298,MJ

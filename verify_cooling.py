@@ -29,29 +29,7 @@ from geometry.solenoid_builder import SolenoidBuilder
 from solvers.ac_loss import DoublePancakeACLossSolution, DoublePancakeACLossSolver
 from solvers.conductor_field import ConductorFieldSample, ConductorFieldSolution
 from solvers.cooling import HELIUM_CRITICAL_PRESSURE_PA, HeliumCoolingSolver
-
-
-def load_cached_dp_field(csv_path: str = "double_pancake_field.csv") -> ConductorFieldSolution:
-    raw = np.loadtxt(csv_path, delimiter=",", skiprows=1)
-    samples = tuple(
-        ConductorFieldSample(
-            turn_index=int(r[0]) - 1,
-            stack_index=int(r[1]) - 1,
-            local_x_m=float(r[2]),
-            local_y_m=float(r[3]),
-            r_m=float(r[4]),
-            z_m=float(r[5]),
-            solenoid_Br_T=float(r[6]),
-            solenoid_Bz_T=float(r[7]),
-            cable_Br_T=float(r[8]),
-            cable_Bz_T=float(r[9]),
-            Br_T=float(r[10]),
-            Bz_T=float(r[11]),
-            Bmag_T=float(r[12]),
-        )
-        for r in raw
-    )
-    return ConductorFieldSolution(samples=samples)
+from utils.design_state import load_active_design
 
 
 def check_1_analytical_residuals(
@@ -452,7 +430,12 @@ def check_4_constraints_and_cables(
             helium_channel_diameter=cable.helium_channel_diameter,
         )
         test_sol = SolenoidBuilder._build_from_counts(
-            test_cab, 0.50, 26 * test_cab.conduit_side, REFERENCE_CURRENT_A, 10, 26
+            test_cab,
+            dp.solenoid.r_inner,
+            dp.solenoid.n_axial * test_cab.conduit_side,
+            REFERENCE_CURRENT_A,
+            dp.solenoid.n_radial,
+            dp.solenoid.n_axial,
         )
         test_dp = DoublePancake.from_equatorial_rows(test_sol)
         test_ac_solver = DoublePancakeACLossSolver(test_dp, dp_field, tape)
@@ -484,12 +467,7 @@ def check_4_constraints_and_cables(
 
 
 def main() -> None:
-    tape, cable = build_reference_conductor()
-    sol = SolenoidBuilder._build_from_counts(
-        cable, 0.50, 26 * cable.conduit_side, REFERENCE_CURRENT_A, 10, 26
-    )
-    dp = DoublePancake.from_equatorial_rows(sol)
-    dp_field = load_cached_dp_field("double_pancake_field.csv")
+    tape, cable, sol, dp, dp_field = load_active_design()
 
     check_1_analytical_residuals(dp, dp_field, tape, cable)
     cool_solver, _, ref_cooling = check_2_energy_balance_and_sizing(dp, dp_field, tape, cable)
