@@ -2,18 +2,18 @@
 RUNTIME SUMMARY
 ========================================================================
 Active design                : 8 slots x 38 tapes (304 tapes), Nr=10, Nz=26 (260 turns), Bpeak=14.940 T
-CICC sizing                  : 0.004 s
-Fixed-current geometry sizing: 40.527 s
-2D cable cross-section field : 0.003 s
-Coupled conductor field      : 129.008 s
-Double-pancake field         : 10.027 s
-Double-pancake AC & cooling  : 56.407 s
-Inductance matrix            : 8.989 s
-Report tables (LaTeX + CSV)  : 0.004 s
-Geometry plot                : 1.677 s
-AC-loss plot                 : 1.454 s
-Magnetic-field map           : 10.122 s
-Field plot                   : 5.223 s
-Double-pancake field plot    : 0.552 s
-TOTAL RUNTIME                : 264.224 s (4.40 min)
+CICC sizing                  : 0.001 s
+Fixed-current geometry sizing: 40.575 s
+2D cable cross-section field : 0.002 s
+Coupled conductor field      : 122.784 s
+Double-pancake field         : 9.362 s
+Double-pancake AC & cooling  : 55.385 s
+Inductance matrix            : 9.164 s
+Report tables (LaTeX + CSV)  : 0.005 s
+Geometry plot                : 1.331 s
+AC-loss plot                 : 1.471 s
+Magnetic-field map           : 10.566 s
+Field plot                   : 6.771 s
+Double-pancake field plot    : 0.581 s
+TOTAL RUNTIME                : 258.214 s (4.30 min)
 ========================================================================

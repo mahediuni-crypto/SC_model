@@ -14,7 +14,7 @@ CURRENT_RAMP_RATE_A_PER_S = 0.2e3
 
 # Operating pulse & supercritical-helium cooling defaults (Lab_Data/HTS_Design.txt)
 REQUIRED_TEMPERATURE_MARGIN_K = 5.0
-COOLING_INLET_TEMPERATURE_K = 10.0  # Within [4.5, 50] K
+COOLING_INLET_TEMPERATURE_K = 13.0  # Sweet spot on Pareto knee within [4.5, 50] K
 COOLING_INLET_PRESSURE_PA = 10.0e5  # Within [5, 20] bar
 COOLING_MAX_MASS_FLOW_KG_PER_S = 15.0e-3  # 15 g/s maximum available flow
 PULSE_HOLD_DURATION_S = 5.0

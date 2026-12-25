@@ -40,6 +40,8 @@ from data.materials import (
     stainless_steel_specific_heat,
 )
 from data.reference_design import (
+    COOLING_INLET_PRESSURE_PA,
+    COOLING_INLET_TEMPERATURE_K,
     COOLING_MAX_MASS_FLOW_KG_PER_S,
     CURRENT_RAMP_RATE_A_PER_S,
     PULSE_HOLD_DURATION_S,
@@ -217,9 +219,11 @@ def make_plots(
                 ax.text(P, T, "X", ha="center", va="center", fontsize=8.5, color="crimson", fontweight="bold")
 
     # Place non-overlapping rectangular/badge highlights in cell corners
+    T_ref = float(COOLING_INLET_TEMPERATURE_K)
+    P_ref_bar = float(COOLING_INLET_PRESSURE_PA / 1e5)
     ax.scatter([best_m["P_in_bar"] - 1.15], [best_m["T_in_K"]], marker="o", s=70, facecolors="white", edgecolors="black", linewidths=1.3, zorder=6, label=f"Min flow ({best_m['T_in_K']} K, {best_m['P_in_bar']:.0f} bar)")
     ax.scatter([best_W["P_in_bar"] - 1.25], [best_W["T_in_K"]], marker="*", s=140, color="#ff5722", edgecolors="white", linewidths=0.8, zorder=6, label=f"Min cryo power ({best_W['T_in_K']} K, {best_W['P_in_bar']:.0f} bar)")
-    ax.scatter([10.0 - 1.15], [10.0], marker="s", s=65, facecolors="#00e5ff", edgecolors="black", linewidths=1.2, zorder=6, label="Current ref (10 K, 10 bar)")
+    ax.scatter([P_ref_bar - 1.15], [T_ref], marker="s", s=65, facecolors="#00e5ff", edgecolors="black", linewidths=1.2, zorder=6, label=f"Current ref ({T_ref:g} K, {P_ref_bar:g} bar)")
     ax.set_xlabel(r"Inlet pressure $P_{\mathrm{in}}$ [bar]")
     ax.set_ylabel(r"Inlet temperature $T_{\mathrm{in}}$ [K]")
     ax.set_title("(a) Minimum He Mass Flow Rate Map (304-tape DP, $\\Delta T_{\\mathrm{cs}} \\geq 5$ K)", pad=40)
@@ -369,10 +373,12 @@ def make_plots(
 
     # Highlight key anchor points with clean non-overlapping positions
     r_145_5 = lookup[(14.5, 5.0)]
+    ref_10_tag = " (Ref)" if (np.isclose(T_ref, 10.0) and np.isclose(P_ref_bar, 10.0)) else ""
+    ref_13_tag = " (Ref)" if (np.isclose(T_ref, 13.0) and np.isclose(P_ref_bar, 10.0)) else ""
     anchors = [
         (r_45_5, "4.5 K / 5 bar\n(Min flow: 0.78 g/s,\nMAX cryo power: 23.0 kW)", (2.0, 21.0)),
-        (r_10_10, "10 K / 10 bar (Ref)\n(1.15 g/s, −56% power)", (2.2, 16.8)),
-        (r_13_10, "13 K / 10 bar\n(2.22 g/s, −67% power)", (3.1, 13.4)),
+        (r_10_10, f"10 K / 10 bar{ref_10_tag}\n(1.15 g/s, −56% power)", (2.2, 16.8)),
+        (r_13_10, f"13 K / 10 bar{ref_13_tag}\n(2.22 g/s, −67% power)", (3.1, 13.4)),
         (r_14_10, "14 K / 10 bar (Min $W_{\\mathrm{el}}$ @10 bar)\n(4.25 g/s, −68% power: 7.25 kW)", (4.2, 10.3)),
         (r_145_5, "14.5 K / 5 bar\nCold-pump penalty\nturns curve UP!", (6.0, 14.2)),
     ]
@@ -397,9 +403,9 @@ def make_plots(
     pts = [
         ("4.5 K\n5 bar\n(LTS-like)", r_45_5),
         ("8.0 K\n10 bar", lookup[(8.0, 10.0)]),
-        ("10.0 K\n10 bar\n(Ref)", r_10_10),
+        ("10.0 K\n10 bar\n(Ref)" if ref_10_tag else "10.0 K\n10 bar", r_10_10),
         ("12.0 K\n10 bar", lookup[(12.0, 10.0)]),
-        ("13.0 K\n10 bar", r_13_10),
+        ("13.0 K\n10 bar\n(Ref)" if ref_13_tag else "13.0 K\n10 bar", r_13_10),
         ("14.0 K\n15 bar\n(Min $W_{\\mathrm{el}}$)", lookup[(14.0, 15.0)]),
     ]
     x = np.arange(len(pts))
