@@ -356,7 +356,7 @@ def main():
 
     # Plot field
     stage_start = time.perf_counter()
-    plot_bfield(bfield_sol, sol, conductor_field)
+    plot_bfield(bfield_sol, sol, conductor_field, target_field_T=design.target_field)
     field_plot_time = time.perf_counter() - stage_start
     stage_start = time.perf_counter()
     plot_double_pancake_field(double_pancake_field, double_pancake)
