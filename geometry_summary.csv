@@ -18,7 +18,7 @@ Area,  - REBCO superconductor,3.04,mm^2 (0.50%)
 Area,  - Tape copper stabilizer,12.16,mm^2 (2.02%)
 Area,  - Tape Hastelloy substrate,48.64,mm^2 (8.07%)
 Area,Central helium channel,38.48,mm^2 (6.4%)
-Area,Internal He void fraction,8.72,%
+Area,Central He-channel area fraction (A_He / A_int),8.72,%
 Winding,Radial layers (Nr),9,-
 Winding,Axial layers (Nz),32,-
 Winding,Total turns (Nr x Nz),288,-

@@ -49,7 +49,7 @@ def export_report_tables(
     a_tape_sub = cable.A_tape_substrate * 1e6
     a_he = cable.A_he * 1e6
     a_internal = a_tot - a_ss
-    void_frac_pct = 100.0 * a_he / a_internal
+    he_area_frac_pct = 100.0 * a_he / a_internal
 
     # Electromagnetic derived quantities
     cable_ic_kA = cable.critical_current(reference_temperature_K, coupled_peak.Bmag_T) / 1e3
@@ -137,7 +137,7 @@ def export_report_tables(
         ["Area", "  - Tape copper stabilizer", f"{a_tape_cu:.2f}", f"mm^2 ({100.0*a_tape_cu/a_tot:.2f}%)"],
         ["Area", "  - Tape Hastelloy substrate", f"{a_tape_sub:.2f}", f"mm^2 ({100.0*a_tape_sub/a_tot:.2f}%)"],
         ["Area", "Central helium channel", f"{a_he:.2f}", f"mm^2 ({100.0*a_he/a_tot:.1f}%)"],
-        ["Area", "Internal He void fraction", f"{void_frac_pct:.2f}", "%"],
+        ["Area", "Central He-channel area fraction (A_He / A_int)", f"{he_area_frac_pct:.2f}", "%"],
         ["Winding", "Radial layers (Nr)", f"{solenoid.n_radial}", "-"],
         ["Winding", "Axial layers (Nz)", f"{solenoid.n_axial}", "-"],
         ["Winding", "Total turns (Nr x Nz)", f"{solenoid.total_turns}", "-"],
@@ -205,7 +205,7 @@ def export_report_tables(
         "\\toprule",
         "Parameter & Value & Unit / Share \\\\",
         "\\midrule",
-        f"REBCO tape width $\\times$ thickness & ${tape.width*1e3:.1f} \\times {tape.thickness*1e3:.2f}$ & mm \\\\",
+        f"REBCO tape width $\\times$ thickness & ${tape.width*1e3:.1f} \\times {tape.thickness*1e3:.3f}$ & mm \\\\",
         f"REBCO superconducting layer thickness & {tape.t_rebco*1e6:.2f} & $\\mu$m \\\\",
         f"Tape $I_c$ (77~K, self-field) & {tape.hermes_ic77_sf:.1f} & A \\\\",
         f"Number of radial slots ($N_{{\\text{{slots}}}}$) & {cable.N_slots} & -- \\\\",
@@ -221,7 +221,7 @@ def export_report_tables(
         f"HTS tape stacks gross area & {a_stacks:.2f} & mm$^2$ ({100.0*a_stacks/a_tot:.1f}\\%) \\\\",
         f"\\quad of which REBCO superconductor & {a_rebco:.2f} & mm$^2$ ({100.0*a_rebco/a_tot:.2f}\\%) \\\\",
         f"Central helium channel area & {a_he:.2f} & mm$^2$ ({100.0*a_he/a_tot:.1f}\\%) \\\\",
-        f"Internal helium void fraction & {void_frac_pct:.2f} & \\% \\\\",
+        f"Central He-channel area fraction ($A_{{\\text{{He}}}} / A_{{\\text{{int}}}}$) & {he_area_frac_pct:.2f} & \\% \\\\",
         f"Radial/tangential stack clearance check & {'PASS' if cable.stack_clearance_ok else 'FAIL'} & -- \\\\",
         "\\bottomrule",
         "\\end{tabular}",

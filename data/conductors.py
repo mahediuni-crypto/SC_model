@@ -53,7 +53,6 @@ class StackedSlotCable:
     min_he_wall: float = 1.0e-3  # m, minimum Cu wall between central He channel and inner stack face
     min_jacket_wall: float = 1.0e-3  # m, minimum Cu wall between outer stack corners and SS jacket bore
     min_slot_web: float = 0.5e-3  # m, minimum Cu web between adjacent HTS slots
-    void_fraction: float = 0.0
 
     @property
     def jacket_outer_radius(self) -> float:

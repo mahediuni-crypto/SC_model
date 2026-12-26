@@ -90,7 +90,7 @@ def main():
     print("\n" + "=" * 72)
     print("REPORT-READY DESIGN SUMMARY")
     print("=" * 72)
-    print(f"Tape width/thickness       : {tape.width * 1e3:.1f} / {tape.thickness * 1e3:.2f} mm")
+    print(f"Tape width/thickness       : {tape.width * 1e3:.1f} / {tape.thickness * 1e3:.3f} mm")
     print(f"Hermes Ic(77 K, self-field): {tape.hermes_ic77_sf:.1f} A per 4 mm tape")
     print(f"CICC slots                 : {cable.N_slots}")
     print(f"Tapes per slot             : {cable.stack.N_tapes}")

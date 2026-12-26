@@ -834,7 +834,7 @@ class HeliumCoolingSolver:
 
     def compute(
         self,
-        inlet_temperature_K: float = 10.0,
+        inlet_temperature_K: float = 13.0,
         pressure_Pa: float = 10.0e5,
         maximum_mass_flow_kg_per_s: float = 15.0e-3,
         ramp_rate_A_per_s: float = 0.2e3,

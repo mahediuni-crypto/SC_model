@@ -388,7 +388,7 @@ class HTSTape:
 
     def __repr__(self) -> str:
         return (f"HTSTape(w={self.width*1e3:.2f} mm, "
-                f"t={self.thickness*1e3:.2f} mm, model={self.ic_model})")
+                f"t={self.thickness*1e3:.3f} mm, model={self.ic_model})")
 
 
 def verify_analytical_fit(tape: HTSTape | None = None) -> None:
@@ -396,7 +396,7 @@ def verify_analytical_fit(tape: HTSTape | None = None) -> None:
     if tape is None:
         tape = HTSTape(
             width=4e-3,
-            thickness=0.1e-3,
+            thickness=65e-6,
             t_rebco=2.5e-6,
             t_copper=10e-6,
             t_substrate=40e-6,

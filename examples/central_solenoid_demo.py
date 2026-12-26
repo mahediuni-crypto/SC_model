@@ -17,10 +17,11 @@ def main():
     # Create conductor
     tape = HTSTape(
         width=4e-3,
-        thickness=0.1e-3,
-        t_rebco=1e-6,
-        t_copper=20e-6,
-        t_substrate=50e-6,
+        thickness=65e-6,
+        t_rebco=2.5e-6,
+        t_copper=10e-6,
+        t_substrate=40e-6,
+        hermes_ic77_sf=120.0,
     )
 
     stack = TapeStack(
