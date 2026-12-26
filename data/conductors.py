@@ -47,10 +47,12 @@ class StackedSlotCable:
     stack: TapeStack
     N_slots: int = 4  # Start at 4 for the classic VIPER architecture
     jacket_outer_diameter: float = 27.7e-3  # m, outer diameter of circular SS jacket
-    jacket_thick: float = 2.0e-3  # m, SS jacket thickness, pensez à changer ou à itérer
-    former_thick: float = 2e-3  # m, copper former thickness
+    jacket_thick: float = 2.0e-3  # m, SS jacket wall thickness
     former_material: str = "Copper"
     helium_channel_diameter: float = 7.0e-3  # m, diameter of central helium cooling channel
+    min_he_wall: float = 1.0e-3  # m, minimum Cu wall between central He channel and inner stack face
+    min_jacket_wall: float = 1.0e-3  # m, minimum Cu wall between outer stack corners and SS jacket bore
+    min_slot_web: float = 0.5e-3  # m, minimum Cu web between adjacent HTS slots
     void_fraction: float = 0.0
 
     @property
@@ -97,23 +99,53 @@ class StackedSlotCable:
 
     @property
     def slot_radius(self) -> float:
-        """Approximate slot-center radius for the selected slot count."""
-        return 8.5e-3 if self.N_slots <= 4 else 7.5e-3 #Verify if we can find a computable way to do it
+        """Radial center of the HTS stacks at the exact copper-former annulus midpoint."""
+        return 0.5 * (self.helium_radius + self.jacket_inner_radius)
+
+    def clearance_margins(self) -> dict[str, float | bool]:
+        """Compute exact geometric clearances (m) using rectangle corners and symmetry bisectors."""
+        r_c = self.slot_radius
+        half_h = 0.5 * self.stack.height
+        half_w = 0.5 * self.stack.width
+
+        # Closest point to origin is the inner-face midpoint (r_in, 0).
+        r_in = r_c - half_h
+        he_wall_m = r_in - self.helium_radius
+
+        # Farthest points from origin are the two outer corners (r_out, +/- half_w).
+        r_out = r_c + half_h
+        r_outer_corner = float(np.hypot(r_out, half_w))
+        jacket_corner_wall_m = self.jacket_inner_radius - r_outer_corner
+
+        # Minimum Euclidean distance between adjacent identical radial stacks equals
+        # twice the distance from the inner corner (r_in, +half_w) to the wedge bisector.
+        if self.N_slots >= 2:
+            half_sector = np.pi / self.N_slots
+            slot_web_m = float(2.0 * (r_in * np.sin(half_sector) - half_w * np.cos(half_sector)))
+        else:
+            slot_web_m = float("inf")
+
+        tol = 1e-12
+        ok = (
+            r_in > 0.0
+            and he_wall_m >= self.min_he_wall - tol
+            and jacket_corner_wall_m >= self.min_jacket_wall - tol
+            and slot_web_m >= self.min_slot_web - tol
+        )
+        return {
+            "slot_radius_m": float(r_c),
+            "r_in_m": float(r_in),
+            "r_outer_corner_m": r_outer_corner,
+            "he_wall_m": float(he_wall_m),
+            "jacket_corner_wall_m": float(jacket_corner_wall_m),
+            "slot_web_m": float(slot_web_m),
+            "ok": bool(ok),
+        }
 
     @property
     def stack_clearance_ok(self) -> bool:
-        """Check radial and tangential clearance of the oriented stacks."""
-        half_radial = 0.5 * self.stack.height
-        half_tangential = 0.5 * self.stack.width
-        for cx, cy, theta in self.stack_geometry:
-            radial_center = np.hypot(cx, cy)
-            if radial_center - half_radial < self.helium_radius - 1e-12:
-                return False
-            if radial_center + half_radial > self.jacket_inner_radius + 1e-12:
-                return False
-            if half_tangential > radial_center * np.sin(np.pi / self.N_slots) + 1e-12:
-                return False
-        return True
+        """Check exact corner-aware radial and tangential copper-wall clearances."""
+        return bool(self.clearance_margins()["ok"])
 
     @property
     def conduit_side(self) -> float:

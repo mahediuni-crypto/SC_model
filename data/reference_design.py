@@ -25,9 +25,11 @@ COOLING_CELLS_PER_TURN = 8
 
 def build_reference_conductor() -> tuple[HTSTape, StackedSlotCable]:
     """Build the conductor selected by the project's reference sizing inputs."""
+    # Effective tape pitch 65 um = 55.6 um bare Hermes tape (Data Book p. 29:
+    # 5 Cu + 2 Ag + 2.5 YBCO + 0.1 buffer + 40 Hastelloy + 1 Ag + 5 Cu) + ~9.4 um VPI solder.
     tape = HTSTape(
         width=4e-3,
-        thickness=0.1e-3,
+        thickness=65e-6,
         t_rebco=2.5e-6,
         t_copper=10e-6,
         t_substrate=40e-6,
@@ -42,8 +44,10 @@ def build_reference_conductor() -> tuple[HTSTape, StackedSlotCable]:
         slot_candidates=(4, 6, 8),
         jacket_outer_diameter=27.7e-3,
         jacket_thick=2.0e-3,
-        former_thick=2e-3,
         former_material="Copper",
         helium_channel_diameter=7.0e-3,
+        min_he_wall=1.0e-3,
+        min_jacket_wall=1.0e-3,
+        min_slot_web=0.5e-3,
     )
     return tape, cable

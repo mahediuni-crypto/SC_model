@@ -34,7 +34,6 @@ def main():
         N_slots=4,
         jacket_outer_diameter=27.7e-3,
         jacket_thick=2.0e-3,
-        former_thick=2e-3,
         former_material="Copper",
         helium_channel_diameter=7.0e-3,
     )

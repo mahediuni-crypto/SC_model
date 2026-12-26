@@ -425,9 +425,11 @@ def check_4_constraints_and_cables(
             N_slots=n_slots,
             jacket_outer_diameter=cable.jacket_outer_diameter,
             jacket_thick=cable.jacket_thick,
-            former_thick=cable.former_thick,
             former_material=cable.former_material,
             helium_channel_diameter=cable.helium_channel_diameter,
+            min_he_wall=cable.min_he_wall,
+            min_jacket_wall=cable.min_jacket_wall,
+            min_slot_web=cable.min_slot_web,
         )
         test_sol = SolenoidBuilder._build_from_counts(
             test_cab,
