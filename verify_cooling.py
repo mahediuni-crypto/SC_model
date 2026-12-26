@@ -29,29 +29,8 @@ from geometry.solenoid_builder import SolenoidBuilder
 from solvers.ac_loss import DoublePancakeACLossSolution, DoublePancakeACLossSolver
 from solvers.conductor_field import ConductorFieldSample, ConductorFieldSolution
 from solvers.cooling import HELIUM_CRITICAL_PRESSURE_PA, HeliumCoolingSolver
-
-
-def load_cached_dp_field(csv_path: str = "double_pancake_field.csv") -> ConductorFieldSolution:
-    raw = np.loadtxt(csv_path, delimiter=",", skiprows=1)
-    samples = tuple(
-        ConductorFieldSample(
-            turn_index=int(r[0]) - 1,
-            stack_index=int(r[1]) - 1,
-            local_x_m=float(r[2]),
-            local_y_m=float(r[3]),
-            r_m=float(r[4]),
-            z_m=float(r[5]),
-            solenoid_Br_T=float(r[6]),
-            solenoid_Bz_T=float(r[7]),
-            cable_Br_T=float(r[8]),
-            cable_Bz_T=float(r[9]),
-            Br_T=float(r[10]),
-            Bz_T=float(r[11]),
-            Bmag_T=float(r[12]),
-        )
-        for r in raw
-    )
-    return ConductorFieldSolution(samples=samples)
+from utils.design_state import load_active_design
+from utils.verification_report import record_verification_section, tee_to_file
 
 
 def check_1_analytical_residuals(
@@ -59,7 +38,7 @@ def check_1_analytical_residuals(
     dp_field: ConductorFieldSolution,
     tape,
     cable: StackedSlotCable,
-) -> None:
+) -> dict:
     print("=" * 86)
     print("CHECK 1: ERRORI RESIDUI VS SOLUZIONI ANALITICHE ESATTE (1D)")
     print("=" * 86)
@@ -210,6 +189,12 @@ def check_1_analytical_residuals(
     print(f"    dT_inf={dT_inf:.4f} K | max |T_s(t) - T_exact(t)| = {err_tr:.3e} K ({rel_tr:.3f}% di dT_inf)")
     assert rel_tr < 0.5
     print("CHECK 1: PASS\n")
+    return {
+        "steady_T_err_pct": float(max(rel_The, rel_Ts)),
+        "steady_dP_err_pct": float(err_dP_pct),
+        "transient_err_pct": float(rel_tr),
+        "check_1_ok": True,
+    }
 
 
 def check_2_energy_balance_and_sizing(
@@ -233,12 +218,12 @@ def check_2_energy_balance_and_sizing(
     )
 
     # Evaluate representative operating points within [4.5-50 K] and [5-20 bar]
-    print("Confronto punti operativi (cavo %dx%d = %d tape, T_cs(14.96T, 50kA) = %.2f K):" % (
-        cable.N_slots,
-        cable.stack.N_tapes,
-        cable.N_slots * cable.stack.N_tapes,
-        cable.current_sharing_temperature(dp_field.peak.Bmag_T, REFERENCE_CURRENT_A),
-    ))
+    print(
+        f"Confronto punti operativi (cavo {cable.N_slots}x{cable.stack.N_tapes} = "
+        f"{cable.N_slots * cable.stack.N_tapes} tape, "
+        f"T_cs({dp_field.peak.Bmag_T:.2f}T, 50kA) = "
+        f"{cable.current_sharing_temperature(dp_field.peak.Bmag_T, REFERENCE_CURRENT_A):.2f} K):"
+    )
     print(
         f"{'T_in [K]':>8} {'P_in [bar]':>10} {'m_min [g/s]':>12} {'dTcs_min [K]':>13} "
         f"{'Ts_max [K]':>11} {'Tout_max [K]':>13} {'dP [mbar]':>10} {'Re_min':>9} {'Status':>8}"
@@ -400,6 +385,11 @@ def check_3_sensitivity(
     print(f"Variazione |dTcs(8 c/sp) - dTcs(16 c/sp)| = {diff_sp_8:.4f}% (< 1.0% -> convergenza confermata)")
     assert diff_sp_8 < 1.0
     print("CHECK 3: PASS\n")
+    return {
+        "dt_conv_pct": float(diff_dt_05),
+        "spatial_conv_pct": float(diff_sp_8),
+        "check_3_ok": True,
+    }
 
 
 def check_4_constraints_and_cables(
@@ -441,18 +431,25 @@ def check_4_constraints_and_cables(
     # 4B. Parametric cable comparison at T_in = 14.0 K, P_in = 10 bar (and T_in = 10.0 K)
     print("\n4B. Test parametrico configurazione cavo (T_in=14.0 K, P_in=10 bar, dt=0.5 s, 8 celle/spira):")
     print(f"{'Layout cavo':<18} {'Tape':>5} {'T_cs(15T) [K]':>14} {'m_min [g/s]':>12} {'dTcs_min [K]':>13} {'Ts_max [K]':>11} {'dP [mbar]':>10}")
-    for n_slots, n_tapes in [(8, 38), (6, 52), (6, 60)]:
+    for n_slots, n_tapes in [(4, 76), (6, 52), (4, 90)]:
         test_cab = StackedSlotCable(
             stack=TapeStack(tape=tape, N_tapes=n_tapes),
             N_slots=n_slots,
             jacket_outer_diameter=cable.jacket_outer_diameter,
             jacket_thick=cable.jacket_thick,
-            former_thick=cable.former_thick,
             former_material=cable.former_material,
             helium_channel_diameter=cable.helium_channel_diameter,
+            min_he_wall=cable.min_he_wall,
+            min_jacket_wall=cable.min_jacket_wall,
+            min_slot_web=cable.min_slot_web,
         )
         test_sol = SolenoidBuilder._build_from_counts(
-            test_cab, 0.50, 26 * test_cab.conduit_side, REFERENCE_CURRENT_A, 10, 26
+            test_cab,
+            dp.solenoid.r_inner,
+            dp.solenoid.n_axial * test_cab.conduit_side,
+            REFERENCE_CURRENT_A,
+            dp.solenoid.n_radial,
+            dp.solenoid.n_axial,
         )
         test_dp = DoublePancake.from_equatorial_rows(test_sol)
         test_ac_solver = DoublePancakeACLossSolver(test_dp, dp_field, tape)
@@ -484,17 +481,27 @@ def check_4_constraints_and_cables(
 
 
 def main() -> None:
-    tape, cable = build_reference_conductor()
-    sol = SolenoidBuilder._build_from_counts(
-        cable, 0.50, 26 * cable.conduit_side, REFERENCE_CURRENT_A, 10, 26
-    )
-    dp = DoublePancake.from_equatorial_rows(sol)
-    dp_field = load_cached_dp_field("double_pancake_field.csv")
+    with tee_to_file("verification_cooling.txt"):
+        tape, cable, sol, dp, dp_field = load_active_design()
 
-    check_1_analytical_residuals(dp, dp_field, tape, cable)
-    cool_solver, _, ref_cooling = check_2_energy_balance_and_sizing(dp, dp_field, tape, cable)
-    check_3_sensitivity(cool_solver, DoublePancakeACLossSolver(dp, dp_field, tape), ref_cooling)
-    check_4_constraints_and_cables(dp, dp_field, tape, cable, ref_cooling)
+        m1 = check_1_analytical_residuals(dp, dp_field, tape, cable)
+        cool_solver, _, ref_cooling = check_2_energy_balance_and_sizing(dp, dp_field, tape, cable)
+        m3 = check_3_sensitivity(cool_solver, DoublePancakeACLossSolver(dp, dp_field, tape), ref_cooling)
+        check_4_constraints_and_cables(dp, dp_field, tape, cable, ref_cooling)
+
+    record_verification_section(
+        "cooling",
+        {
+            **m1,
+            "discrete_energy_err_pct": float(ref_cooling.discrete_energy_balance_rel_error * 100.0),
+            "enthalpy_energy_err_pct": float(ref_cooling.enthalpy_energy_balance_rel_error * 100.0),
+            "check_2_ok": True,
+            **m3,
+            "T_ref_K": float(ref_cooling.inlet_temperature_K),
+            "m_min_ref_g_s": float(ref_cooling.minimum_mass_flow_kg_per_s * 1e3),
+            "check_4_ok": True,
+        },
+    )
 
 
 if __name__ == "__main__":

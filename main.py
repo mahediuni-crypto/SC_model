@@ -32,8 +32,11 @@ from solvers.inductance import InductanceSolver
 from solvers.ac_loss import DoublePancakeACLossSolver
 from solvers.conductor_field import ConductorFieldSolver
 from solvers.cooling import HELIUM_CRITICAL_PRESSURE_PA, HeliumCoolingSolver
+from utils.design_state import save_design_state
+from utils.report_tables import export_report_tables
 from visualization.geometry_plots import plot_geometry_overview
 from visualization.field_plots import plot_bfield, plot_double_pancake_field
+from visualization.ac_loss_plots import plot_ac_loss
 
 warnings.filterwarnings("ignore")
 
@@ -253,6 +256,11 @@ def main():
           f"max={inductance_sol.max_eigenvalue:.3e}")
     print(f"Double-pancake AC-loss & 1D cooling solve time: {ac_loss_cooling_time:.3f} s")
 
+    # Save active design state so downstream scripts (cooling tradeoff & verification)
+    # automatically stay synchronized with main.py without hardcoded Nr/Nz counts.
+    save_design_state(sol, double_pancake, design, coupled_peak)
+    print("Saved: design_state.json")
+
     # Save matrix
     np.savetxt("inductance_matrix.csv", inductance_sol.matrix, delimiter=",")
     print("Saved: inductance_matrix.csv")
@@ -334,10 +342,29 @@ def main():
                          formatter={'float_kind':'{:.3e}'.format}, threshold=1000):
         print(inductance_sol.matrix[:preview_size, :preview_size])
 
-    # Plot geometry
+    # Export report-ready LaTeX + CSV summary tables
     stage_start = time.perf_counter()
-    plot_geometry_overview(sol, cable)
+    export_report_tables(
+        tape=tape,
+        cable=cable,
+        solenoid=sol,
+        design=design,
+        coupled_peak=coupled_peak,
+        double_pancake=double_pancake,
+        inductance_sol=inductance_sol,
+        ac_loss=ac_loss,
+        cooling=cooling,
+        reference_temperature_K=REFERENCE_TEMPERATURE_K,
+    )
+    report_tables_time = time.perf_counter() - stage_start
+
+    # Plot geometry & AC loss
+    stage_start = time.perf_counter()
+    plot_geometry_overview(sol, cable, double_pancake=double_pancake)
     geometry_plot_time = time.perf_counter() - stage_start
+    stage_start = time.perf_counter()
+    plot_ac_loss(ac_loss, double_pancake)
+    ac_loss_plot_time = time.perf_counter() - stage_start
 
     # Run magnetic field solver
     stage_start = time.perf_counter()
@@ -363,22 +390,34 @@ def main():
     double_pancake_plot_time = time.perf_counter() - stage_start
 
     total_time = time.perf_counter() - total_start
-    print("\n" + "=" * 72)
-    print("RUNTIME SUMMARY")
-    print("=" * 72)
-    print(f"CICC sizing                  : {cable_sizing_time:.3f} s")
-    print(f"2D cable cross-section field : {cable_field_time:.3f} s")
-    print(f"Coupled conductor field     : {conductor_field_time:.3f} s")
-    print(f"Double-pancake field        : {double_pancake_field_time:.3f} s")
-    print(f"Double-pancake AC & cooling : {ac_loss_cooling_time:.3f} s")
-    print(f"Double-pancake field plot   : {double_pancake_plot_time:.3f} s")
-    print(f"Fixed-current geometry sizing: {geometry_sizing_time:.3f} s")
-    print(f"Inductance matrix            : {inductance_time:.3f} s")
-    print(f"Geometry plot                : {geometry_plot_time:.3f} s")
-    print(f"Magnetic-field map           : {field_map_time:.3f} s")
-    print(f"Field plot                   : {field_plot_time:.3f} s")
-    print(f"TOTAL RUNTIME                : {total_time:.3f} s ({total_time / 60:.2f} min)")
-    print("=" * 72)
+    runtime_lines = [
+        "=" * 72,
+        "RUNTIME SUMMARY",
+        "=" * 72,
+        f"Active design                : {cable.N_slots} slots x {cable.stack.N_tapes} tapes "
+        f"({cable.N_slots * cable.stack.N_tapes} tapes), Nr={sol.n_radial}, Nz={sol.n_axial} "
+        f"({sol.total_turns} turns), Bpeak={coupled_peak.Bmag_T:.3f} T",
+        f"CICC sizing                  : {cable_sizing_time:.3f} s",
+        f"Fixed-current geometry sizing: {geometry_sizing_time:.3f} s",
+        f"2D cable cross-section field : {cable_field_time:.3f} s",
+        f"Coupled conductor field      : {conductor_field_time:.3f} s",
+        f"Double-pancake field         : {double_pancake_field_time:.3f} s",
+        f"Double-pancake AC & cooling  : {ac_loss_cooling_time:.3f} s",
+        f"Inductance matrix            : {inductance_time:.3f} s",
+        f"Report tables (LaTeX + CSV)  : {report_tables_time:.3f} s",
+        f"Geometry plot                : {geometry_plot_time:.3f} s",
+        f"AC-loss plot                 : {ac_loss_plot_time:.3f} s",
+        f"Magnetic-field map           : {field_map_time:.3f} s",
+        f"Field plot                   : {field_plot_time:.3f} s",
+        f"Double-pancake field plot    : {double_pancake_plot_time:.3f} s",
+        f"TOTAL RUNTIME                : {total_time:.3f} s ({total_time / 60:.2f} min)",
+        "=" * 72,
+    ]
+    runtime_text = "\n".join(runtime_lines)
+    print("\n" + runtime_text)
+    with open("runtime_report.txt", "w", encoding="utf-8") as fh:
+        fh.write(runtime_text + "\n")
+    print("Saved: runtime_report.txt")
 
 
 if __name__ == "__main__":
