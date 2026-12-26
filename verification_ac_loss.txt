@@ -1,0 +1,108 @@
+====================================================================================
+CHECK 1: ERRORI RESIDUI VS SOLUZIONI ANALITICHE ESATTE
+====================================================================================
+1A. Bean slab puro (i=0, Bp=1.5 T, Bm=12.0 T, 0 -> Bm -> 0):
+    Ramp-up   : num=6.565142e+06 J/m^3 | exact=6.565141e+06 J/m^3 | err=5.8182e-06%
+    Ramp-down : num=5.968311e+06 J/m^3 | exact=5.968310e+06 J/m^3 | err=3.2000e-06%
+    Ciclo tot : num=1.253345e+07 J/m^3 | exact=1.253345e+07 J/m^3 | err=4.5714e-06%
+1B. Continuita Awaji-Kajikawa in b = i (0.6): q(-)=2.277507e+04, q(+)=2.277508e+04, salto=3.333e-05%
+1B. Continuita Awaji-Kajikawa in b = 1.0: q(-)=4.273310e+04, q(+)=4.273310e+04, salto=1.447e-05%
+1C. Integrale B_dot^2 su rampa trapezoidale: num=0.80000000 | exact=0.80000000 | err=2.776e-14%
+1D. Kim trapped-flux ramp-down (14.4 -> 0 T, T=12 K, Bp(14.4 T)=2.13 T) vs ODE 1D esatta:
+    Energia   : closed=11.9318 MJ/m^3 | ODE=12.1910 MJ/m^3 | err=2.13%
+    q(Be=0 T) : closed=45.82 kW/m^3 | ODE=46.89 kW/m^3 | err=2.28%
+    (Nota: lo scarto ~2% e l'errore atteso della forma chiusa equivalente di Kim per Bp ~ 2 T)
+CHECK 1: PASS
+
+====================================================================================
+CHECK 2: BILANCIO ENERGETICO COMPLETO DEL DOUBLE PANCAKE
+====================================================================================
+
+--- Cavo attivo (4x76=304 tape) (T=15.0 K, dt=0.5 s, ciclo=515 s, L_DP=70.65 m) ---
+Meccanismo                    Energia [kJ]  Quota [%]   Picco [W]   Media [W]
+Isteresi HTS (totale)              30.1291     93.722     125.349      58.503
+  - di cui salita (0->50kA)        19.1976     59.718     125.349      37.277
+  - di cui discesa (50->0)         10.9315     34.005      62.022      21.226
+Coupling AC (Campbell-W.)           1.8480      5.749       7.080       3.588
+Eddy Rame (former)                  0.1694      0.527       0.649       0.329
+Eddy Acciaio (jacket)               0.0007      0.002       0.001       0.001
+TOTALE FISICO                      32.1472    100.000     127.643      62.422
+Picco potenza salita / discesa: 127.64 W / 67.50 W | Picco globale: 127.64 W a t=250.0 s
+Rapporto isteresi discesa/salita: 0.569 (atteso < 1.0, no picco spurio a t=505 s)
+Max I_stack / Ic_stack     : 0.8404 (< 1.0) | Min Ic_tape locale: 195.71 A
+
+--- Cavo attivo a T=20 K (temperatura nominale di dimensionamento) (T=20.0 K, dt=0.5 s, ciclo=515 s, L_DP=70.65 m) ---
+Meccanismo                    Energia [kJ]  Quota [%]   Picco [W]   Media [W]
+Isteresi HTS (totale)              29.7545     93.823     122.662      57.776
+  - di cui salita (0->50kA)        18.4999     58.335     122.662      35.922
+  - di cui discesa (50->0)         11.2546     35.488      58.360      21.853
+Coupling AC (Campbell-W.)           1.7939      5.657       6.722       3.483
+Eddy Rame (former)                  0.1644      0.518       0.616       0.319
+Eddy Acciaio (jacket)               0.0007      0.002       0.001       0.001
+TOTALE FISICO                      31.7135    100.000     124.923      61.580
+Picco potenza salita / discesa: 124.92 W / 63.76 W | Picco globale: 124.92 W a t=250.0 s
+Rapporto isteresi discesa/salita: 0.608 (atteso < 1.0, no picco spurio a t=505 s)
+Max I_stack / Ic_stack     : 0.9948 (< 1.0) | Min Ic_tape locale: 165.34 A
+
+Residui di conservazione del bilancio:
+  |Sum(meccanismi) - E_tot| / E_tot   = 1.132e-16
+  |Sum(spire)      - E_tot| / E_tot   = 1.132e-16
+  |E_hyst_up+dn - E_hyst| / E_hyst    = 1.207e-16
+  max |Sum_spire P(t) - P_tot(t)|     = 7.105e-14 W
+
+Confronto con modello precedente (solo Norris): 11.22 J vs 32.15 kJ (rapporto ~2866x)
+Ripartizione perdite @20 K (regime dominato dall'isteresi, coerente con Awaji et al. 2015 / Macchiagodena et al. 2023 / Zappatore et al. 2024):
+  93.82% hyst, 5.66% coupl, 0.52% eddy Cu, 0.0023% eddy SS
+
+Distribuzione per spira (pancake inferiore, 9 spire dall'interno verso l'esterno @15 K):
+ Spira    r [m]   L [m]  E_turn [kJ]  P_avg [W/m]  P_peak [W/m]
+    16   0.5139   3.229        4.715        2.835         4.700
+    48   0.5415   3.403        4.086        2.332         4.025
+    80   0.5693   3.577        3.227        1.752         3.377
+   112   0.5969   3.751        2.061        1.067         2.770
+   144   0.6247   3.925        1.237        0.612         2.274
+   176   0.6523   4.099        0.424        0.201         1.202
+   208   0.6801   4.273        0.065        0.029         0.172
+   240   0.7077   4.447        0.021        0.009         0.058
+   272   0.7355   4.621        0.238        0.100         0.588
+CHECK 2: PASS
+
+====================================================================================
+CHECK 3: SENSIBILITA A GRIGLIA TEMPORALE (dt) E SPAZIALE
+====================================================================================
+3A. Sensibilita al passo temporale dt (spatial_mode='per_sample', T=15 K):
+ dt [s]    N_t  E_tot [kJ]  E_hyst [kJ]  E_coupl [kJ]  P_up,pk [W]  dE vs fine [%]
+  2.000    259     32.1481      30.1300        1.8480      127.643         +0.0025
+  1.000    516     32.1473      30.1293        1.8480      127.643         -0.0000
+  0.500   1031     32.1472      30.1291        1.8480      127.643         -0.0006
+  0.250   2061     32.1472      30.1291        1.8480      127.643         -0.0004
+  0.125   4121     32.1473      30.1293        1.8480      127.643         +0.0000
+Variazione |E(0.5 s) - E(0.125 s)| = 0.0006% (< 0.5% -> convergenza confermata)
+
+3B. Sensibilita spaziale (per_turn = 18 pt vs per_sample = 1800 pt, dt=0.5 s):
+    per_sample : E_tot=32.1472 kJ, E_hyst=30.1291 kJ, P_up,pk=127.64 W
+    per_turn   : E_tot=32.1467 kJ, E_hyst=30.1302 kJ, P_up,pk=127.23 W
+    Scarto spaziale: dE = -0.00%, dP_up,pk = -0.32%
+CHECK 3: PASS
+
+====================================================================================
+CHECK 4: RISPETTO DEI VINCOLI FISICI, PARAMETRICITA CAVO & COMPATIBILITA
+====================================================================================
+4A. Tutti i valori finiti (no NaN/Inf)     : True
+    Potenze >= 0 ovunque (ogni spira/tempo): True
+    Max |P| in hold (250-255 s)            : 0.000e+00 W (atteso 0)
+    Max |P| in post-pulse (505-515 s)      : 0.000e+00 W (atteso 0)
+    Vincolo subcritico max(I/Ic) < 1       : 0.8404 < 1 -> PASS
+    Isteresi discesa < salita (fisico)     : ratio=0.569 < 1.0, P_dn,pk <= P_up,pk: True
+
+4B. Test parametrico al variare della configurazione del cavo (stessa mappa DP, T=15 K):
+Layout cavo         Tape tot  Bp(15T) [T]  E_tot [kJ]  Hyst [%]  max I/Ic
+4 slot x 76 tape         304        1.890       32.15     93.72    0.8404
+6 slot x 51 tape         306        1.890       32.24     93.83    0.8349
+8 slot x 38 tape         304        1.890       32.11     93.82    0.8404
+4 slot x 90 tape         360        1.890       35.91     93.47    0.7097
+
+4C. Compatibilita con HeliumCoolingSolver attuale (bilancio 0D, 4.5 K / 5 bar):
+    Carico medio = 60.21 W -> m_dot_min (0D) = 0.691 g/s (<= 15 g/s: True)
+CHECK 4: PASS
+====================================================================================

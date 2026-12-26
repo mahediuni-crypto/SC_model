@@ -1,0 +1,47 @@
+{
+  "geometry": {
+    "n_slots": 4,
+    "tapes_per_slot": 76,
+    "total_tapes": 304,
+    "he_wall_mm": 1.7049999999999994,
+    "jacket_corner_wall_mm": 1.509737672573291,
+    "slot_web_mm": 4.5325544674057685,
+    "clearance_ok": true,
+    "area_closure_rel_err": 0.0,
+    "area_closure_ok": true,
+    "he_area_fraction_pct": 8.723673200519862,
+    "he_fraction_ok": true
+  },
+  "ac_loss": {
+    "bean_cycle_err_pct": 4.571428571288961e-06,
+    "awaji_max_jump_pct": 3.333332900327018e-05,
+    "eddy_bdot2_err_pct": 2.7755575615628914e-14,
+    "kim_bp_T": 2.1334785700266075,
+    "kim_energy_err_pct": 2.1258368949666187,
+    "kim_end_err_pct": 2.282990437302231,
+    "check_1_ok": true,
+    "energy_conservation_res": 1.207464078021525e-16,
+    "check_2_ok": true,
+    "dt_conv_pct": 0.0005879452727172724,
+    "spatial_energy_diff_pct": -0.0013157665724885825,
+    "spatial_peak_diff_pct": -0.3219966754565553,
+    "check_3_ok": true,
+    "max_current_ratio": 0.8403979215749059,
+    "check_4_ok": true
+  },
+  "cooling": {
+    "steady_T_err_pct": 1.3179683175355847e-12,
+    "steady_dP_err_pct": 1.80442638481707e-14,
+    "transient_err_pct": 0.06787763551292667,
+    "check_1_ok": true,
+    "discrete_energy_err_pct": 9.401639376345941e-13,
+    "enthalpy_energy_err_pct": 0.024501308208260648,
+    "check_2_ok": true,
+    "dt_conv_pct": 0.009361287809610522,
+    "spatial_conv_pct": 0.04055740173963451,
+    "check_3_ok": true,
+    "T_ref_K": 14.0,
+    "m_min_ref_g_s": 4.449218749999999,
+    "check_4_ok": true
+  }
+}
