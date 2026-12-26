@@ -1,0 +1,237 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Page Layout & Geometry ---
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{parskip}      % Vertical space between paragraphs instead of indent
+\usepackage{microtype}    % Improves text justification & typography
+
+% --- Math, Units & Notation ---
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}      % SI units (\SI{10.96}{g/cm^3})
+\usepackage[version=4]{mhchem}
+
+% --- Figures and Captions ---
+\usepackage{graphicx}
+\graphicspath{{./}{../}}  % Look in REPORT/ first, then project root ../
+\usepackage{float}        % Forced placement [H]
+\usepackage{subcaption}   % Side-by-side figures (subfigures)
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+
+% --- Tables ---
+\usepackage{booktabs}     % Professional rules (\toprule, \midrule, \bottomrule)
+\usepackage{tabularx}     % Auto-wrapping text tables
+\usepackage{multirow}     % Multi-row table cells
+\usepackage{array}        % Advanced column specifiers
+
+% --- Callout Boxes & Styling ---
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\definecolor{politoblue}{RGB}{0, 51, 102}
+
+% --- Hyperlinks & References ---
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=politoblue,
+    citecolor=politoblue,
+    urlcolor=politoblue
+}
+
+% Helper macro for draft placeholders (remove once sections are written)
+\newcommand{\todo}[1]{\textcolor{politoblue}{\textit{[TODO: #1]}}}
+
+\begin{document}
+
+% ==========================================================================
+% TITLE PAGE
+% ==========================================================================
+\begin{titlepage}
+    \begin{center}
+
+        \IfFileExists{PoliTO_Logo_BLU_Smal.png}{%
+            \includegraphics[width=0.65\textwidth]{PoliTO_Logo_BLU_Smal.png}%
+        }{%
+            {\large\bfseries\textcolor{politoblue}{POLITECNICO DI TORINO}}%
+        }
+
+        \vspace{2cm}
+
+        \vspace{0.5cm}
+        {\fontsize{16pt}{16pt}\selectfont Master of Science in Energy and Nuclear Engineering\\}
+        \vspace{0.1cm}
+        {\fontsize{15pt}{16pt}\selectfont 01TWSXY -- Nuclear engineering lab and advanced heat transfer problems\\}
+        \vspace{0.1cm}
+        {\fontsize{14pt}{14pt}\selectfont A.Y. 2026/2027\\}
+        \vspace{0.1cm}
+
+        \vspace{1cm}
+        {\huge\textsc{Double-Pancake Solenoid Wound with a HTS CICC for Pulsed Operation @ 15~T\\}}
+        \vspace{1cm}
+
+        \begin{flushright}
+            {\fontsize{13pt}{20pt}\selectfont
+            \textsc{Bapari Mahedi s359831 \\
+            Galli Ilan s352944 \\}}
+        \end{flushright}
+
+    \end{center}
+\end{titlepage}
+
+% ==========================================================================
+% TABLE OF CONTENTS
+% ==========================================================================
+\tableofcontents
+\newpage
+
+% ==========================================================================
+% 1. INTRODUCTION AND DESIGN REQUIREMENTS
+% ==========================================================================
+\section{Introduction and Design Requirements}
+\label{sec:introduction}
+
+\subsection{Project Scope and Operating Specifications}
+\label{subsec:specifications}
+\todo{Present the project goal (size a VIPER-like REBCO HTS CICC and its supercritical-helium cooling system for an equatorial double pancake operating at $B_{\text{peak}} \le 15$~T, $I_{\text{op}} = 50$~kA, $\mathrm{d}I/\mathrm{d}t = \pm 0.2$~kA/s, $\Delta T_{cs} \ge 5$~K, $\dot{m}_{\text{tot}} \le 15$~g/s, $T_{\text{in}} \in [4.5,\,50]$~K, $P_{\text{in}} \in [5,\,20]$~bar).}
+
+\subsection{Integrated Multi-Physics Modeling Workflow}
+\label{subsec:workflow}
+\todo{Summarize the coupled modeling architecture: experimental tape characterization $\rightarrow$ CICC sizing $\rightarrow$ coupled solenoid/cable EM field \& inductance $\rightarrow$ transient AC losses $\rightarrow$ 1D transient SHe cooling \& Pareto operating-point selection.}
+
+% ==========================================================================
+% 2. EXPERIMENTAL CHARACTERIZATION OF THE HTS REBCO TAPE
+% ==========================================================================
+\section{Experimental Characterization of the HTS REBCO Tape}
+\label{sec:lab_characterization}
+
+\subsection{Laboratory Setup and \texorpdfstring{$I$--$V$ / $R(T)$}{I-V / R(T)} Measurements}
+\label{subsec:lab_setup}
+\todo{Describe the experimental campaign on the 4~mm REBCO tape (ambient resistive test, cooling curves, magnetic-field tests, $I_c$ criterion, $T_c$ extraction from \texttt{Lab\_Data/}).}
+
+\subsection{Critical-Current Scaling Law \texorpdfstring{$I_c(T, B)$ and $T_{cs}(B, I)$}{Ic(T, B) and Tcs(B, I)} Model}
+\label{subsec:ic_scaling}
+\todo{Present the Hermes data-book lift factors (65~$\mu$m effective tape pitch, $I_c(77~\text{K, sf}) = 120$~A, $T_c = 92$~K), the 4-parameter analytical scaling law $L(T,B)$, fit accuracy (RMSE), and exact Newton inversion for $T_{cs}(B, I)$.}
+
+% ==========================================================================
+% 3. CICC CONDUCTOR SIZING AND SOLENOID ELECTROMAGNETIC DESIGN
+% ==========================================================================
+\section{CICC Conductor Sizing and Solenoid Electromagnetic Design}
+\label{sec:em_design}
+
+\subsection{VIPER-Like Stacked-Slot CICC Layout and Cross-Sectional Breakdown}
+\label{subsec:cicc_layout}
+\todo{Motivate the selected $4\times 76$ (304-tape, 65~$\mu$m) VIPER-like CICC inside the 27.7~mm OD / 2.0~mm SS jacket with 7.0~mm central He channel; discuss corner-aware copper-wall clearances and cross-sectional areas (Table~\ref{tab:conductor_geometry}).}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{solenoid_geometry.png}
+    \caption{Reference VIPER-like CICC cross-section ($4\times 76 = 304$ REBCO tapes) and solenoid winding geometry ($N_r = 9$, $N_z = 32$, 288 turns).}
+    \label{fig:solenoid_geometry}
+\end{figure}
+
+\subsection{Solenoid Winding Layout and Coupled Magnetic Field Map}
+\label{subsec:solenoid_bfield}
+\todo{Present the fixed-current winding sweep leading to $N_r = 9$, $N_z = 32$ ($288$ turns, $NI = 14.40$~MA$\cdot$turns, $r_{\text{in}} = 0.50$~m, $r_{\text{out}} = 0.7493$~m, $H = 0.8864$~m), distinguishing background solenoid field from coupled conductor peak field $B_{\text{peak}} = 14.973$~T (Table~\ref{tab:solenoid_summary}).}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{solenoid_bfield.png}
+    \caption{Axisymmetric solenoid background magnetic field map and coupled peak conductor field ($B_{\text{peak}} = 14.973$~T at $I_{\text{op}} = 50$~kA).}
+    \label{fig:solenoid_bfield}
+\end{figure}
+
+\subsection{Equatorial Double-Pancake Field Profile and Inductance Matrix}
+\label{subsec:dp_field_inductance}
+\todo{Discuss the equatorial double pancake ($2 \times 9 = 18$ turns, $70.65$~m total length), radial field variation across turns/stacks, total series inductance ($L_{\text{tot}} = 72.236$~mH), stored magnetic energy ($90.294$~MJ), and positive-definiteness check.}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{double_pancake_field.png}
+    \caption{Coupled magnetic field distribution across the turns and HTS stacks of the equatorial double pancake.}
+    \label{fig:double_pancake_field}
+\end{figure}
+
+% ==========================================================================
+% 4. TRANSIENT AC LOSSES OVER THE PULSED OPERATING SCENARIO
+% ==========================================================================
+\section{Transient AC Losses over the Pulsed Operating Scenario}
+\label{sec:ac_losses}
+
+\subsection{Pulsed Waveform and Loss Modeling}
+\label{subsec:ac_loss_model}
+\todo{Define the trapezoidal pulse (250~s ramp-up, 5~s hold, 250~s ramp-down, 10~s post-pulse; $T_{\text{cycle}} = 515$~s, $\mathrm{d}I/\mathrm{d}t = \pm 0.20$~kA/s) and describe the homogenized-stack hysteresis (Awaji--Kajikawa ramp-up + Kim-aware slab return), Campbell--Wilson inter-tape coupling, and Cu/SS eddy-current models.}
+
+\subsection{Double-Pancake Loss Breakdown and Radial Distribution}
+\label{subsec:ac_loss_results}
+\todo{Discuss the total AC loss per cycle ($31.89$~kJ, average power $61.93$~W), mechanism partition, ramp-up vs.\ ramp-down asymmetry, subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}} = 0.8234 < 1$), and turn-by-turn distribution (Table~\ref{tab:ac_loss_summary}).}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{double_pancake_ac_loss.png}
+    \caption{Transient AC-loss power waveforms, integrated cycle energy partition, and radial per-turn loss distribution in the equatorial double pancake.}
+    \label{fig:double_pancake_ac_loss}
+\end{figure}
+
+% ==========================================================================
+% 5. 1D TRANSIENT HELIUM COOLING AND OPERATING-POINT SELECTION
+% ==========================================================================
+\section{Supercritical-Helium Cooling and Operating-Point Selection}
+\label{sec:cooling}
+
+\subsection{Two-Branch 1D Transient Thermohydraulic Model}
+\label{subsec:cooling_model}
+\todo{Present the symmetric two-branch double-pancake hydraulic layout ($35.32$~m per branch, central inlet at highest field), governing 1D finite-volume energy equations (CoolProp SHe, Gnielinski convection, Wiedemann--Franz axial conduction, Cu--SS jacket contact, Darcy--Weisbach $\Delta P$), and two-way electro-thermal coupling.}
+
+\subsection{Parametric \texorpdfstring{$(T_{\text{in}}, P_{\text{in}})$}{(Tin, Pin)} Sweep and Pareto-Optimal Point (13~K / 10~bar)}
+\label{subsec:cooling_pareto}
+\todo{Update text with current $4\times 76$ ($35.32$~m/branch, $B_{\text{peak}} = 14.973$~T, $T_{cs} = 20.15$~K) tradeoff numbers from \texttt{cooling\_tradeoff\_2d.csv} and \texttt{cooling\_tradeoff\_cables.csv}; motivate the Pareto knee at $13.0$~K / $10.0$~bar ($\dot{m}_{\min} = 2.281$~g/s).}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{cooling_operating_point_analysis.png}
+    \caption{Parametric cryogenic operating-point analysis for the equatorial double pancake: $\dot{m}_{\min}(T_{\text{in}}, P_{\text{in}})$ map, cryoplant power trade-off, Carnot penalty and CICC heat capacity, and multi-cable co-design comparison.}
+    \label{fig:cooling_tradeoff_2d}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{cooling_cryo_cost_pareto.png}
+    \caption{Cryogenic cost--performance Pareto front highlighting the $13$~K / $10$~bar operating point and percentage power savings relative to a $4.5$~K / $5$~bar baseline.}
+    \label{fig:cooling_pareto}
+\end{figure}
+
+\subsection{Nominal Thermal-Hydraulic Performance and Co-Design Discussion}
+\label{subsec:cooling_nominal}
+\todo{Discuss transient temperature profiles, minimum margin $\Delta T_{cs,\min} = 5.013$~K at $s = 3.03$~m, $t = 250$~s, peak solid/jacket/helium temperatures ($\sim 21.1$~K), pressure drop ($17.38$~mbar), turbulent regime ($\mathrm{Re} > 5.1\times 10^4$), and energy balance (Table~\ref{tab:cooling_summary}).}
+
+% ==========================================================================
+% 6. NUMERICAL VERIFICATION AND VALIDATION (V&V)
+% ==========================================================================
+\section{Numerical Verification and Validation}
+\label{sec:verification}
+
+\todo{Summarize the independent V\&V suites (\texttt{verify\_geometry.py}, \texttt{verify\_ac\_loss.py}, \texttt{verify\_cooling.py}): analytical residual checks, energy/area conservation, temporal and spatial mesh convergence, and design constraint compliance (Table~\ref{tab:vv_summary}).}
+
+\input{../verification_table}
+
+% ==========================================================================
+% 7. CONCLUSIONS
+% ==========================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+\todo{Summarize the final $4\times 76$ VIPER-like CICC and $13$~K / $10$~bar cooling design, margins achieved against all project specifications, and modeling limitations / future work.}
+
+% ==========================================================================
+% APPENDIX: AUTO-GENERATED DESIGN TABLES (live link to report_tables.tex)
+% ==========================================================================
+\clearpage
+\appendix
+\section{Reference Design Summary Tables}
+\label{app:design_tables}
+
+% Automatically synchronized with main.py (no manual copy-paste needed):
+\input{../report_tables}
+
+\end{document}
