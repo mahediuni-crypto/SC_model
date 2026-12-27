@@ -41,6 +41,8 @@ def export_report_tables(
     """Export geometry, electromagnetic, AC-loss, and cooling tables to LaTeX and CSV."""
     # Conductor areas [mm^2]
     a_tot = cable.A_conduit * 1e6
+    a_ins = cable.A_insulation * 1e6
+    a_ins_tot = cable.A_insulated * 1e6
     a_ss = cable.A_jacket * 1e6
     a_cu_former = cable.A_copper_former * 1e6
     a_stacks = cable.A_stacks_gross * 1e6
@@ -128,8 +130,10 @@ def export_report_tables(
         ["Conductor", "Stack dimensions (w x h)", f"{cable.stack.width*1e3:.2f} x {cable.stack.height*1e3:.2f}", "mm"],
         ["Conductor", "SS jacket outer diameter", f"{cable.jacket_outer_diameter * 1e3:.2f}", "mm"],
         ["Conductor", "SS jacket thickness", f"{cable.jacket_thick * 1e3:.2f}", "mm"],
+        ["Conductor", "Turn insulation thickness (per side)", f"{cable.insulation_thick * 1e3:.2f}", "mm (glass-polyimide + VPI)"],
+        ["Conductor", "Insulated winding pitch", f"{cable.conduit_side * 1e3:.2f}", "mm"],
         ["Conductor", "Helium channel diameter", f"{cable.helium_channel_diameter * 1e3:.2f}", "mm"],
-        ["Area", "Total cable cross-section", f"{a_tot:.2f}", "mm^2 (100.0%)"],
+        ["Area", "Bare CICC cross-section", f"{a_tot:.2f}", "mm^2 (100.0% of bare CICC)"],
         ["Area", "Stainless-steel jacket", f"{a_ss:.2f}", f"mm^2 ({100.0*a_ss/a_tot:.1f}%)"],
         ["Area", "Copper former (net)", f"{a_cu_former:.2f}", f"mm^2 ({100.0*a_cu_former/a_tot:.1f}%)"],
         ["Area", "HTS stacks (gross)", f"{a_stacks:.2f}", f"mm^2 ({100.0*a_stacks/a_tot:.1f}%)"],
@@ -137,6 +141,8 @@ def export_report_tables(
         ["Area", "  - Tape copper stabilizer", f"{a_tape_cu:.2f}", f"mm^2 ({100.0*a_tape_cu/a_tot:.2f}%)"],
         ["Area", "  - Tape Hastelloy substrate", f"{a_tape_sub:.2f}", f"mm^2 ({100.0*a_tape_sub/a_tot:.2f}%)"],
         ["Area", "Central helium channel", f"{a_he:.2f}", f"mm^2 ({100.0*a_he/a_tot:.1f}%)"],
+        ["Area", "Turn electrical insulation", f"{a_ins:.2f}", f"mm^2 ({100.0*a_ins/a_ins_tot:.1f}% of insulated)"],
+        ["Area", "Total insulated conductor cross-section", f"{a_ins_tot:.2f}", "mm^2 (100.0% of insulated)"],
         ["Area", "Central He-channel area fraction (A_He / A_int)", f"{he_area_frac_pct:.2f}", "%"],
         ["Winding", "Radial layers (Nr)", f"{solenoid.n_radial}", "-"],
         ["Winding", "Axial layers (Nz)", f"{solenoid.n_axial}", "-"],
@@ -213,14 +219,18 @@ def export_report_tables(
         f"Total HTS tapes per CICC & {cable.N_slots * cable.stack.N_tapes} & -- \\\\",
         f"Stack cross-section ($w \\times h$) & ${cable.stack.width*1e3:.1f} \\times {cable.stack.height*1e3:.2f}$ & mm \\\\",
         f"Stainless-steel jacket OD / thickness & {cable.jacket_outer_diameter*1e3:.1f} / {cable.jacket_thick*1e3:.1f} & mm \\\\",
+        f"Turn insulation (glass--polyimide + VPI) & {cable.insulation_thick*1e3:.1f} ({2.0*cable.insulation_thick*1e3:.1f} turn-to-turn) & mm \\\\",
+        f"Insulated conductor OD / winding pitch & {cable.conduit_side*1e3:.1f} & mm \\\\",
         f"Central helium channel diameter & {cable.helium_channel_diameter*1e3:.1f} & mm \\\\",
         "\\midrule",
-        f"Total CICC cross-sectional area & {a_tot:.2f} & mm$^2$ (100.0\\%) \\\\",
+        f"Bare CICC cross-sectional area & {a_tot:.2f} & mm$^2$ (100.0\\%) \\\\",
         f"Stainless-steel jacket area & {a_ss:.2f} & mm$^2$ ({100.0*a_ss/a_tot:.1f}\\%) \\\\",
         f"Copper former net area & {a_cu_former:.2f} & mm$^2$ ({100.0*a_cu_former/a_tot:.1f}\\%) \\\\",
         f"HTS tape stacks gross area & {a_stacks:.2f} & mm$^2$ ({100.0*a_stacks/a_tot:.1f}\\%) \\\\",
         f"\\quad of which REBCO superconductor & {a_rebco:.2f} & mm$^2$ ({100.0*a_rebco/a_tot:.2f}\\%) \\\\",
         f"Central helium channel area & {a_he:.2f} & mm$^2$ ({100.0*a_he/a_tot:.1f}\\%) \\\\",
+        f"Turn electrical insulation area & {a_ins:.2f} & mm$^2$ ({100.0*a_ins/a_ins_tot:.1f}\\% ins.) \\\\",
+        f"Total insulated conductor area & {a_ins_tot:.2f} & mm$^2$ \\\\",
         f"Central He-channel area fraction ($A_{{\\text{{He}}}} / A_{{\\text{{int}}}}$) & {he_area_frac_pct:.2f} & \\% \\\\",
         f"Radial/tangential stack clearance check & {'PASS' if cable.stack_clearance_ok else 'FAIL'} & -- \\\\",
         "\\bottomrule",

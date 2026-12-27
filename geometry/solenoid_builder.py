@@ -176,8 +176,9 @@ class SolenoidBuilder:
     ) -> list[dict]:
         """Evaluate the design sweep for the requested radial and axial counts."""
         d = cable.conduit_side
-        max_axial_turns = max(1, int(np.floor(1.5 / d)))
-        axial_candidates = [n for n in range(min_axial_layers, max_axial_turns + 1) if n * d <= 1.5 + 1e-9]
+        max_height = float(height)
+        max_axial_turns = max(1, int(np.floor(max_height / d)))
+        axial_candidates = [n for n in range(min_axial_layers, max_axial_turns + 1) if n * d <= max_height + 1e-9]
         if not axial_candidates:
             axial_candidates = [max_axial_turns]
 
@@ -305,8 +306,9 @@ class SolenoidBuilder:
     ) -> TargetFieldSolution:
         """Iterate over realistic radial/axial layouts until the peak-turn field reaches the target."""
         d = cable.conduit_side
-        max_axial_turns = max(1, int(np.floor(1.5 / d)))
-        axial_candidates = [n for n in range(min_axial_layers, max_axial_turns + 1) if n * d <= 1.5 + 1e-9]
+        max_height = float(height)
+        max_axial_turns = max(1, int(np.floor(max_height / d)))
+        axial_candidates = [n for n in range(min_axial_layers, max_axial_turns + 1) if n * d <= max_height + 1e-9]
         if not axial_candidates:
             axial_candidates = [max_axial_turns]
 

@@ -554,6 +554,7 @@ def main() -> None:
             N_slots=n_slots,
             jacket_outer_diameter=cable.jacket_outer_diameter,
             jacket_thick=cable.jacket_thick,
+            insulation_thick=cable.insulation_thick,
             former_material=cable.former_material,
             helium_channel_diameter=cable.helium_channel_diameter,
             min_he_wall=cable.min_he_wall,

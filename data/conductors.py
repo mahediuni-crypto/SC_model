@@ -48,6 +48,7 @@ class StackedSlotCable:
     N_slots: int = 4  # Start at 4 for the classic VIPER architecture
     jacket_outer_diameter: float = 27.7e-3  # m, outer diameter of circular SS jacket
     jacket_thick: float = 2.0e-3  # m, SS jacket wall thickness
+    insulation_thick: float = 1.0e-3  # m, turn electrical insulation thickness per side (glass-polyimide + VPI)
     former_material: str = "Copper"
     helium_channel_diameter: float = 7.0e-3  # m, diameter of central helium cooling channel
     min_he_wall: float = 1.0e-3  # m, minimum Cu wall between central He channel and inner stack face
@@ -58,6 +59,16 @@ class StackedSlotCable:
     def jacket_outer_radius(self) -> float:
         """Outer radius of the circular SS jacket."""
         return self.jacket_outer_diameter / 2
+
+    @property
+    def insulated_outer_diameter(self) -> float:
+        """Outer diameter including turn-to-turn electrical insulation on both sides."""
+        return self.jacket_outer_diameter + 2.0 * self.insulation_thick
+
+    @property
+    def insulated_outer_radius(self) -> float:
+        """Outer radius including turn electrical insulation."""
+        return self.insulated_outer_diameter / 2
 
     @property
     def jacket_inner_radius(self) -> float:
@@ -148,13 +159,23 @@ class StackedSlotCable:
 
     @property
     def conduit_side(self) -> float:
-        """Effective conductor side for solenoid packing (outer jacket diameter)."""
-        return self.jacket_outer_diameter
+        """Effective conductor winding pitch for solenoid packing (jacket OD + 2 * turn insulation)."""
+        return self.insulated_outer_diameter
 
     @property
     def A_conduit(self) -> float:
-        """Cross-sectional area of the circular steel jacket."""
+        """Cross-sectional area of the bare circular stainless-steel jacketed CICC."""
         return np.pi * self.jacket_outer_radius**2
+
+    @property
+    def A_insulation(self) -> float:
+        """Cross-sectional area of the outer turn electrical insulation annulus."""
+        return float(np.pi * (self.insulated_outer_radius**2 - self.jacket_outer_radius**2))
+
+    @property
+    def A_insulated(self) -> float:
+        """Total cross-sectional area of the insulated circular conductor."""
+        return float(np.pi * self.insulated_outer_radius**2)
 
     @property
     def A_sc_total(self) -> float:
@@ -255,4 +276,5 @@ class StackedSlotCable:
     def __repr__(self) -> str:
         return (f"StackedSlotCable({self.N_slots} stacks, "
                 f"{self.stack.N_tapes} tapes/stack, "
-                f"jacket OD={self.jacket_outer_diameter*1e3:.1f} mm)")
+                f"jacket OD={self.jacket_outer_diameter*1e3:.1f} mm, "
+                f"ins={self.insulation_thick*1e3:.1f} mm/side)")

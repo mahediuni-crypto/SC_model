@@ -1,11 +1,11 @@
 ======================================================================================
 CHECK 1: ERRORI RESIDUI VS SOLUZIONI ANALITICHE ESATTE (1D)
 ======================================================================================
-1A. Stazionario 1D uniforme (q'=5 W/m, L=35.32 m, m_b=2 g/s, prop. costanti):
-    T_He(L) : num=26.982272 K | exact=26.982272 K | max err=2.238e-13 K (1.318e-12%)
-    T_sol(L): num=27.133848 K | exact=27.133848 K | max err=2.203e-13 K (1.286e-12%)
-    dP_tot  : num=25.201768 mbar | exact=25.201768 mbar | err=1.804e-14%
-    Bilancio energetico discreto (stazionario): rel_err=2.609e-15
+1A. Stazionario 1D uniforme (q'=5 W/m, L=35.83 m, m_b=2 g/s, prop. costanti):
+    T_He(L) : num=27.226954 K | exact=27.226954 K | max err=1.670e-13 K (9.693e-13%)
+    T_sol(L): num=27.378530 K | exact=27.378530 K | max err=1.634e-13 K (9.404e-13%)
+    dP_tot  : num=25.564877 mbar | exact=25.564877 mbar | err=1.779e-14%
+    Bilancio energetico discreto (stazionario): rel_err=9.476e-16
 1B. Transitorio esponenziale solido (tau=13.186 s, dt=0.05 s):
     dT_inf=2.2736 K | max |T_s(t) - T_exact(t)| = 1.543e-03 K (0.068% di dT_inf)
 CHECK 1: PASS
@@ -13,90 +13,90 @@ CHECK 1: PASS
 ======================================================================================
 CHECK 2: BILANCIO ENERGETICO 1D & RICERCA PORTATA MINIMA (m_dot_min)
 ======================================================================================
-Confronto punti operativi (cavo 4x76 = 304 tape, T_cs(14.97T, 50kA) = 20.15 K):
+Confronto punti operativi (cavo 4x76 = 304 tape, T_cs(14.99T, 50kA) = 20.13 K):
 T_in [K] P_in [bar]  m_min [g/s]  dTcs_min [K]  Ts_max [K]  Tout_max [K]  dP [mbar]    Re_min   Status
-     4.5        6.0        0.691         5.165       21.38         17.66       2.66     15689     PASS
-    10.0       10.0        1.096         5.116       22.27         20.44       4.46     23989     PASS
-    13.0       10.0        2.281         5.013       21.14         20.44      17.38     51301     PASS
-    14.0       10.0        4.449         5.006       18.37         18.35      51.66    107285     PASS
-    14.5       10.0        8.091         5.000       16.94         16.93     141.71    202916     PASS
+     4.5        6.0        0.720         5.185       21.42         17.95       2.89     16345     PASS
+    10.0       10.0        1.154         5.245       22.29         20.55       4.99     25245     PASS
+    13.0       10.0        2.310         5.008       21.40         20.64      18.15     51637     PASS
+    14.0       10.0        4.565         5.007       18.37         18.34      54.99    110090     PASS
+    14.5       10.0        8.438         5.001       16.90         16.89     154.99    211813     PASS
 
---- Punto al limite del margine (T_in=14.0 K, P_in=10 bar, m_dot=m_min) ---
-  Portata totale / per ramo      : 4.449 / 2.225 g/s
-  Minimo margine dT_cs           : 5.006 K (> 5 K: True)
-    -> posizione / istante       : s=3.03 m (su 35.32 m), t=250.0 s, B=14.97 T, T_sol=15.14 K, T_cs=20.15 K
-  Hot spot termico T_solid,max   : 18.37 K a s=35.03 m, t=250.0 s (T_He,max=18.35 K, T_SS,max=18.37 K)
-  T_out max / finale (t=515 s)   : 18.35 K / 16.40 K
-  Caduta di pressione max dP     : 51.66 mbar (P_out,min = 9.948 bar > 2.275 bar)
-  Reynolds / h_conv range        : Re = [107285, 120851], h = [808, 833] W/(m^2*K)
+--- Punto operativo nominale (T_in=13.0 K, P_in=10 bar, m_dot=m_min) ---
+  Portata totale / per ramo      : 2.310 / 1.155 g/s
+  Minimo margine dT_cs           : 5.008 K (> 5 K: True)
+    -> posizione / istante       : s=3.03 m (su 35.83 m), t=250.0 s, B=14.99 T, T_sol=15.12 K, T_cs=20.13 K
+  Hot spot termico T_solid,max   : 21.40 K a s=21.95 m, t=250.0 s (T_He,max=21.35 K, T_SS,max=21.40 K)
+  T_out max / finale (t=515 s)   : 20.64 K / 16.87 K
+  Caduta di pressione max dP     : 18.15 mbar (P_out,min = 9.982 bar > 2.275 bar)
+  Reynolds / h_conv range        : Re = [51637, 64457], h = [482, 503] W/(m^2*K)
   Iterazioni accoppiamento EM-TH : 3
   Bilancio energetico 1D (totale DP = 2 rami simmetrici, 0-515 s):
-    E_AC immessa                 :  32.1170 kJ (vs AC solver 32.1170 kJ)
-    E_adv discreta (elio)        :  28.3627 kJ
-    E_adv entalpica (CoolProp)   :  28.3705 kJ
-    dE_accumulata elio           :   0.9440 kJ
-    dE_accumulata Cu + HTS       :   1.4790 kJ
-    dE_accumulata jacket SS      :   1.3313 kJ
-    Residuo bilancio discreto    : 9.402e-13%
-    Residuo bilancio entalpico   : 0.025%
+    E_AC immessa                 :  33.0111 kJ (vs AC solver 33.0111 kJ)
+    E_adv discreta (elio)        :  25.1103 kJ
+    E_adv entalpica (CoolProp)   :  25.1256 kJ
+    dE_accumulata elio           :   2.0218 kJ
+    dE_accumulata Cu + HTS       :   3.1056 kJ
+    dE_accumulata jacket SS      :   2.7734 kJ
+    Residuo bilancio discreto    : 0.000e+00%
+    Residuo bilancio entalpico   : 0.046%
 
 --- Punto con margine ampio (T_in=10.0 K, P_in=10 bar, m_dot=3.5 g/s) ---
   Portata totale / per ramo      : 3.500 / 1.750 g/s
-  Minimo margine dT_cs           : 8.901 K (> 5 K: True)
-    -> posizione / istante       : s=3.03 m (su 35.32 m), t=250.0 s, B=14.97 T, T_sol=11.25 K, T_cs=20.15 K
-  Hot spot termico T_solid,max   : 15.02 K a s=35.03 m, t=250.0 s (T_He,max=14.99 K, T_SS,max=15.02 K)
-  T_out max / finale (t=515 s)   : 14.99 K / 12.69 K
-  Caduta di pressione max dP     : 24.62 mbar (P_out,min = 9.975 bar > 2.275 bar)
-  Reynolds / h_conv range        : Re = [92464, 104008], h = [681, 758] W/(m^2*K)
+  Minimo margine dT_cs           : 8.870 K (> 5 K: True)
+    -> posizione / istante       : s=3.03 m (su 35.83 m), t=250.0 s, B=14.99 T, T_sol=11.26 K, T_cs=20.13 K
+  Hot spot termico T_solid,max   : 15.08 K a s=21.95 m, t=250.0 s (T_He,max=15.05 K, T_SS,max=15.08 K)
+  T_out max / finale (t=515 s)   : 15.05 K / 12.81 K
+  Caduta di pressione max dP     : 25.21 mbar (P_out,min = 9.975 bar > 2.275 bar)
+  Reynolds / h_conv range        : Re = [92303, 104009], h = [681, 758] W/(m^2*K)
   Iterazioni accoppiamento EM-TH : 1
   Bilancio energetico 1D (totale DP = 2 rami simmetrici, 0-515 s):
-    E_AC immessa                 :  32.1170 kJ (vs AC solver 32.1170 kJ)
-    E_adv discreta (elio)        :  28.5138 kJ
-    E_adv entalpica (CoolProp)   :  28.5346 kJ
-    dE_accumulata elio           :   1.8330 kJ
-    dE_accumulata Cu + HTS       :   0.7670 kJ
-    dE_accumulata jacket SS      :   1.0032 kJ
-    Residuo bilancio discreto    : 3.851e-13%
-    Residuo bilancio entalpico   : 0.065%
+    E_AC immessa                 :  33.0111 kJ (vs AC solver 33.0111 kJ)
+    E_adv discreta (elio)        :  29.2132 kJ
+    E_adv entalpica (CoolProp)   :  29.2350 kJ
+    dE_accumulata elio           :   1.9180 kJ
+    dE_accumulata Cu + HTS       :   0.8170 kJ
+    dE_accumulata jacket SS      :   1.0629 kJ
+    Residuo bilancio discreto    : 1.984e-13%
+    Residuo bilancio entalpico   : 0.066%
 CHECK 2: PASS
 
 ======================================================================================
 CHECK 3: SENSIBILITA A GRIGLIA TEMPORALE (dt) E SPAZIALE (celle/spira)
 ======================================================================================
-3A. Sensibilita temporale dt (T_in=14.0 K, P_in=10 bar, m_dot=4.449 g/s, 8 celle/spira):
+3A. Sensibilita temporale dt (T_in=13.0 K, P_in=10 bar, m_dot=2.310 g/s, 8 celle/spira):
  dt [s]    N_t  dTcs_min [K]  Ts_max [K]  Tout_max [K]  dP [mbar]  err dTcs [%]
-  2.000    259        5.0111     18.3741       18.3570     51.775       +0.0463
-  1.000    516        5.0099     18.3817       18.3638     51.778       +0.0218
-  0.500   1031        5.0093     18.3851       18.3668     51.780       +0.0094
-  0.250   2061        5.0090     18.3867       18.3682     51.780       +0.0031
-  0.125   4121        5.0088     18.3874       18.3689     51.781       +0.0000
-Variazione |dTcs(0.5 s) - dTcs(0.125 s)| = 0.0094% (< 1.0% -> convergenza confermata)
+  2.000    259        5.0247     21.5121       20.6685     18.221       +0.0752
+  1.000    516        5.0227     21.5497       20.7294     18.236       +0.0354
+  0.500   1031        5.0217     21.5690       20.7610     18.244       +0.0153
+  0.250   2061        5.0212     21.5787       20.7768     18.248       +0.0051
+  0.125   4121        5.0210     21.5835       20.7848     18.250       +0.0000
+Variazione |dTcs(0.5 s) - dTcs(0.125 s)| = 0.0153% (< 1.0% -> convergenza confermata)
 
-3B. Sensibilita spaziale celle/spira (dt=0.5 s, T_in=14.0 K, P_in=10 bar, m_dot=4.449 g/s):
+3B. Sensibilita spaziale celle/spira (dt=0.5 s, T_in=13.0 K, P_in=10 bar, m_dot=2.310 g/s):
  celle/sp   N_x   ds [m]  dTcs_min [K]  Ts_max [K]  Tout_max [K]  err dTcs [%]
-        2    18    1.962        5.0104     18.3370       18.3211       -0.0183
-        4    36    0.981        5.0090     18.3717       18.3539       -0.0454
-        8    72    0.491        5.0093     18.3851       18.3668       -0.0406
-       16   144    0.245        5.0113     18.3902       18.3721       +0.0000
-Variazione |dTcs(8 c/sp) - dTcs(16 c/sp)| = 0.0406% (< 1.0% -> convergenza confermata)
+        2    18    1.991        5.0259     21.1904       20.1327       +0.0159
+        4    36    0.995        5.0218     21.4220       20.5178       -0.0661
+        8    72    0.498        5.0217     21.5690       20.7610       -0.0671
+       16   144    0.249        5.0251     21.6446       20.9009       +0.0000
+Variazione |dTcs(8 c/sp) - dTcs(16 c/sp)| = 0.0671% (< 1.0% -> convergenza confermata)
 CHECK 3: PASS
 
 ======================================================================================
 CHECK 4: RISPETTO DEI VINCOLI DI PROGETTO (HTS_Design.txt) & TEST PARAMETRICO CAVO
 ======================================================================================
 Vincolo                            Valore                    Esito
-T_in in [4.5, 50] K                14.0 K                     PASS
+T_in in [4.5, 50] K                13.0 K                     PASS
 P_in in [5, 20] bar                10.0 bar                   PASS
-m_dot_min <= 15 g/s                4.449 g/s                  PASS
-dT_cs,min > 5.0 K                  5.006 K                    PASS
-P_out,min > P_crit (2.275 bar)     9.948 bar                  PASS
-Regime turbolento Re >= 3000       Re_min = 107285            PASS
-Stati finiti & T >= T_in           T_min = 14.00 K            PASS
+m_dot_min <= 15 g/s                2.310 g/s                  PASS
+dT_cs,min > 5.0 K                  5.008 K                    PASS
+P_out,min > P_crit (2.275 bar)     9.982 bar                  PASS
+Regime turbolento Re >= 3000       Re_min = 51637             PASS
+Stati finiti & T >= T_in           T_min = 13.00 K            PASS
 
-4B. Test parametrico configurazione cavo (T_in=14.0 K, P_in=10 bar, dt=0.5 s, 8 celle/spira):
+4B. Test parametrico configurazione cavo (T_in=13.0 K, P_in=10 bar, dt=0.5 s, 8 celle/spira):
 Layout cavo         Tape  T_cs(15T) [K]  m_min [g/s]  dTcs_min [K]  Ts_max [K]  dP [mbar]
-4 slot x 76 tape     304          20.12        4.449         5.006       18.37      51.66
-6 slot x 52 tape     312          20.86        2.657         5.010       21.23      23.46
-4 slot x 90 tape     360          24.79        1.096         5.104       24.92       5.85
+4 slot x 76 tape     304          20.12        2.310         5.008       21.40      18.15
+6 slot x 52 tape     312          20.86        1.703         5.015       22.88      11.10
+4 slot x 90 tape     360          24.79        1.009         5.190       24.75       5.08
 CHECK 4: PASS
 ======================================================================================

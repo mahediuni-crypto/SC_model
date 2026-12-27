@@ -16,17 +16,17 @@ Geometry & VIPER central He-channel area fraction ($A_{\text{He}}/A_{\text{int}}
 AC Loss & Pure Bean slab cycle vs.\ exact analytical & 4.57e-06\% & $< 0.01\%$ & \textbf{PASS} \\
 AC Loss & Awaji--Kajikawa continuity at $b=i$ and $b=1$ & 3.33e-05\% & $< 10^{-3}\%$ & \textbf{PASS} \\
 AC Loss & Kim trapped-flux ramp-down vs.\ 1D ODE ($B_p \approx 2.1$~T) & 2.13\% & $< 3.0\%$ (closed-form approx.) & \textbf{PASS} \\
-AC Loss & Mechanism / turn energy conservation residual & 1.21e-16 & $< 10^{-12}$ & \textbf{PASS} \\
-AC Loss & Temporal grid convergence ($\Delta t = 0.5$ vs.\ $0.125$~s) & 0.0006\% & $< 0.5\%$ & \textbf{PASS} \\
-AC Loss & Spatial sampling (\texttt{per\_turn} vs.\ \texttt{per\_sample}) & -0.00\% ($E$), -0.32\% ($P_{\text{pk}}$) & Consistent & \textbf{PASS} \\
-AC Loss & Subcritical \& zero hold/post-pulse dissipation & $\max I/I_c = 0.8404$ & $< 1.0$, $P_{\text{hold}}=0$ & \textbf{PASS} \\
+AC Loss & Mechanism / turn energy conservation residual & 2.18e-16 & $< 10^{-12}$ & \textbf{PASS} \\
+AC Loss & Temporal grid convergence ($\Delta t = 0.5$ vs.\ $0.125$~s) & 0.0001\% & $< 0.5\%$ & \textbf{PASS} \\
+AC Loss & Spatial sampling (\texttt{per\_turn} vs.\ \texttt{per\_sample}) & -0.05\% ($E$), -0.07\% ($P_{\text{pk}}$) & Consistent & \textbf{PASS} \\
+AC Loss & Subcritical \& zero hold/post-pulse dissipation & $\max I/I_c = 0.8411$ & $< 1.0$, $P_{\text{hold}}=0$ & \textbf{PASS} \\
 \midrule
-1D Cooling & Steady 1D $T_{\text{He}}(s)$, $T_s(s)$, $\Delta P$ vs.\ exact & 1.32e-12\% ($T$), 1.80e-14\% ($\Delta P$) & $< 10^{-4}\%$ & \textbf{PASS} \\
+1D Cooling & Steady 1D $T_{\text{He}}(s)$, $T_s(s)$, $\Delta P$ vs.\ exact & 9.69e-13\% ($T$), 1.78e-14\% ($\Delta P$) & $< 10^{-4}\%$ & \textbf{PASS} \\
 1D Cooling & Transient solid relaxation vs.\ exact exponential & 0.068\% & $< 0.5\%$ & \textbf{PASS} \\
-1D Cooling & 1D discrete / CoolProp enthalpy energy balance & 9.40e-13\% / 0.025\% & $< 10^{-10}\%$ / $< 2\%$ & \textbf{PASS} \\
-1D Cooling & Temporal grid convergence ($\Delta t = 0.5$ vs.\ $0.125$~s) & 0.0094\% & $< 1.0\%$ & \textbf{PASS} \\
-1D Cooling & Spatial mesh convergence (8 vs.\ 16 cells/turn) & 0.0406\% & $< 1.0\%$ & \textbf{PASS} \\
-1D Cooling & Design constraints ($\Delta T_{cs} > 5$~K, $\dot{m} \le 15$~g/s, $P > P_c$, $\mathrm{Re} \ge 3000$) & $\dot{m}_{\min} = 4.449$~g/s (@14~K) & All satisfied & \textbf{PASS} \\
+1D Cooling & 1D discrete / CoolProp enthalpy energy balance & 0.00e+00\% / 0.046\% & $< 10^{-10}\%$ / $< 2\%$ & \textbf{PASS} \\
+1D Cooling & Temporal grid convergence ($\Delta t = 0.5$ vs.\ $0.125$~s) & 0.0153\% & $< 1.0\%$ & \textbf{PASS} \\
+1D Cooling & Spatial mesh convergence (8 vs.\ 16 cells/turn) & 0.0671\% & $< 1.0\%$ & \textbf{PASS} \\
+1D Cooling & Design constraints ($\Delta T_{cs} > 5$~K, $\dot{m} \le 15$~g/s, $P > P_c$, $\mathrm{Re} \ge 3000$) & $\dot{m}_{\min} = 2.310$~g/s (@13~K) & All satisfied & \textbf{PASS} \\
 \bottomrule
 \end{tabular}}
 \end{table}

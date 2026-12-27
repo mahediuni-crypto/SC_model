@@ -459,12 +459,8 @@ class HeliumCoolingSolver:
 
         if prop_table is not None:
             H_in_exact = float(prop_table.enthalpy(np.array([inlet_temperature_K]), np.array([pressure_Pa]))[0])
-            rho_init = prop_table.properties(T_he, P_cell)[0]
-            u_he_init = prop_table.internal_energy(T_he, P_cell)
         else:
             H_in_exact = constant_properties["cp_he"] * inlet_temperature_K
-            rho_init = np.full(Nx, constant_properties["rho_he"], dtype=float)
-            u_he_init = np.full(Nx, constant_properties["cp_he"] * inlet_temperature_K, dtype=float)
 
         # Energy accounting accumulators (for one branch; multiplied by 2 at end for full DP)
         E_ac_branch = 0.0

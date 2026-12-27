@@ -93,7 +93,39 @@
 
 \subsection{Project Scope and Operating Specifications}
 \label{subsec:specifications}
-\todo{Present the project goal (size a VIPER-like REBCO HTS CICC and its supercritical-helium cooling system for an equatorial double pancake operating at $B_{\text{peak}} \le 15$~T, $I_{\text{op}} = 50$~kA, $\mathrm{d}I/\mathrm{d}t = \pm 0.2$~kA/s, $\Delta T_{cs} \ge 5$~K, $\dot{m}_{\text{tot}} \le 15$~g/s, $T_{\text{in}} \in [4.5,\,50]$~K, $P_{\text{in}} \in [5,\,20]$~bar).}
+
+High-field superconducting solenoids operated under time-varying currents are a core component of compact fusion central solenoids and high-field test magnets. Designing such a coil involves tightly coupled electromagnetic, mechanical, and cryogenic constraints: the conductor must operate safely below its critical surface $I_c(T, B)$, limit transient alternating-current (AC) dissipation during field sweeps, and maintain an adequate current-sharing temperature margin $\Delta T_{cs} = T_{cs}(B, I) - T_{\text{solid}}$ throughout the cycle under forced-flow supercritical-helium (SHe) cooling.
+
+This work addresses the conceptual electromagnetic and thermal-hydraulic design of an equatorial double pancake wound with a REBCO Cable-In-Conduit Conductor (CICC), operating inside a solenoid built from the same conductor. The magnet must sustain a trapezoidal current cycle at rated current $I_{\text{op}} = 50$~kA and ramp rate $\mathrm{d}I/\mathrm{d}t = \pm 0.20$~kA/s ($250$~s ramp-up, $5$~s flat-top hold, $250$~s ramp-down, and $10$~s post-pulse thermal relaxation; total period $T_{\text{cycle}} = 515$~s), reaching a peak conductor field (including self-field) of $15.0$~T within a $1.00$~m clear inner bore and a maximum height of $1.50$~m. The overarching design objective is to size the conductor architecture, winding layout, and SHe cooling system so that $\Delta T_{cs} \ge 5.0$~K is guaranteed everywhere along the double pancake throughout the transient. Table~\ref{tab:project_specs} summarizes the prescribed requirements and operating envelope.
+
+\begin{table}[htbp]
+\centering
+\caption{Prescribed project specifications and cryogenic operating envelope.}
+\label{tab:project_specs}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Quantity & Prescribed specification / envelope \\
+\midrule
+Conductor materials & REBCO HTS tapes; OFHC copper stabilizer ($\text{RRR} = 100$); stainless-steel jacket \\
+Solenoid geometry & Inner clear-bore diameter $D_{\text{in}} = 1.00$~m ($r_{\text{in}} = 0.50$~m); maximum height $H \le 1.50$~m \\
+Winding architecture & Equatorial double pancake inside a solenoid wound with the same conductor \\
+Operating current and ramp rate & $I_{\text{op}} = 50$~kA; $\mathrm{d}I/\mathrm{d}t = \pm 0.20$~kA/s ($250$~s up, $5$~s hold, $250$~s down, $10$~s post-pulse) \\
+Target magnetic field & Peak field on the conductor (including self-field) $B_{\text{peak}} \le 15.0$~T \\
+Coolant operating window & Supercritical helium: $T_{\text{in}} \in [4.5,\,50]$~K, $P_{\text{in}} \in [5,\,20]$~bar, $\dot{m}_{\text{tot}} \le 15.0$~g/s \\
+Thermal design criterion & Minimum current-sharing temperature margin $\Delta T_{cs} \ge 5.0$~K throughout the cycle \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+To meet these requirements, the study is structured into five sequential engineering tasks:
+\begin{enumerate}
+    \item \textbf{Experimental tape characterization:} measure the superconducting properties of the REBCO tape in the laboratory and calibrate a continuous $I_c(T, B)$ scaling law for critical-current and $T_{cs}(B, I)$ evaluation.
+    \item \textbf{CICC layout sizing:} define the internal conductor architecture (number of slots, tapes per slot, stabilizer and jacket dimensions, cooling channel, and turn electrical insulation) consistent with the measured strand properties and mechanical clearances.
+    \item \textbf{Solenoid electromagnetic modeling:} size the winding layout, compute the background magnetic-field map and total ampere-turns, extract the coupled conductor field (including self-field) along the equatorial double pancake, and evaluate the turn-to-turn inductance matrix.
+    \item \textbf{Transient AC-loss evaluation:} compute time- and turn-resolved electromagnetic dissipation (hysteresis, inter-tape coupling, and normal-metal eddy currents) over the complete $515$~s operating scenario.
+    \item \textbf{Cooling assessment and operating-point selection:} simulate the coupled 1D transient SHe thermohydraulics of the equatorial double pancake to select an optimal $(T_{\text{in}}, P_{\text{in}})$ operating point and determine the minimum coolant mass flow rate ensuring $\Delta T_{cs} \ge 5.0$~K.
+\end{enumerate}
 
 \subsection{Integrated Multi-Physics Modeling Workflow}
 \label{subsec:workflow}
@@ -121,29 +153,29 @@
 
 \subsection{VIPER-Like Stacked-Slot CICC Layout and Cross-Sectional Breakdown}
 \label{subsec:cicc_layout}
-\todo{Motivate the selected $4\times 76$ (304-tape, 65~$\mu$m) VIPER-like CICC inside the 27.7~mm OD / 2.0~mm SS jacket with 7.0~mm central He channel; discuss corner-aware copper-wall clearances and cross-sectional areas (Table~\ref{tab:conductor_geometry}).}
+\todo{Motivate the selected $4\times 76$ (304-tape, 65~$\mu$m) VIPER-like CICC inside the 27.7~mm OD / 2.0~mm SS jacket with 7.0~mm central He channel and 1.0~mm/side glass--polyimide + VPI turn insulation (2.0~mm turn-to-turn and pancake-to-pancake, 29.7~mm winding pitch). Explain \textbf{why electrical turn insulation is mandatory for pulsed operation}: unlike steady-state non-insulated (NI) TF coils, ramping at $\mathrm{d}I/\mathrm{d}t = \pm 0.2$~kA/s induces a terminal voltage $V = L\,\mathrm{d}I/\mathrm{d}t \approx 17.95$~V (and much higher voltages during quench fast discharge), which would otherwise drive radial turn-to-turn bypass currents, charging delays, and severe Joule heating (following ITER CS glass--polyimide + VPI practice, Libeyre et al.\ 2009). Discuss corner-aware copper-wall clearances and bare vs.\ insulated cross-sectional areas (Table~\ref{tab:conductor_geometry}).}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{solenoid_geometry.png}
-    \caption{Reference VIPER-like CICC cross-section ($4\times 76 = 304$ REBCO tapes) and solenoid winding geometry ($N_r = 9$, $N_z = 32$, 288 turns).}
+    \caption{Reference VIPER-like CICC cross-section ($4\times 76 = 304$ REBCO tapes, $27.7$~mm SS jacket + $1.0$~mm/side turn insulation) and solenoid winding geometry ($N_r = 9$, $N_z = 38$, 342 turns).}
     \label{fig:solenoid_geometry}
 \end{figure}
 
 \subsection{Solenoid Winding Layout and Coupled Magnetic Field Map}
 \label{subsec:solenoid_bfield}
-\todo{Present the fixed-current winding sweep leading to $N_r = 9$, $N_z = 32$ ($288$ turns, $NI = 14.40$~MA$\cdot$turns, $r_{\text{in}} = 0.50$~m, $r_{\text{out}} = 0.7493$~m, $H = 0.8864$~m), distinguishing background solenoid field from coupled conductor peak field $B_{\text{peak}} = 14.973$~T (Table~\ref{tab:solenoid_summary}).}
+\todo{Present the fixed-current winding sweep leading to $N_r = 9$, $N_z = 38$ ($342$ turns, 19 double pancakes, $NI = 17.10$~MA$\cdot$turns, $r_{\text{in}} = 0.50$~m, $r_{\text{out}} = 0.7673$~m, $H = 1.1286$~m), noting how the 1.0~mm/side turn insulation lowers engineering current density $J_{\text{eng}} = I/d^2$ by 13\% (requiring $N_z = 38$ instead of $32$ to recover $15$~T within the $1.50$~m height limit), and distinguishing background solenoid field from coupled conductor peak field $B_{\text{peak}} = 14.993$~T (Table~\ref{tab:solenoid_summary}).}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{solenoid_bfield.png}
-    \caption{Axisymmetric solenoid background magnetic field map and coupled peak conductor field ($B_{\text{peak}} = 14.973$~T at $I_{\text{op}} = 50$~kA).}
+    \caption{Axisymmetric solenoid background magnetic field map and coupled peak conductor field ($B_{\text{peak}} = 14.993$~T at $I_{\text{op}} = 50$~kA).}
     \label{fig:solenoid_bfield}
 \end{figure}
 
 \subsection{Equatorial Double-Pancake Field Profile and Inductance Matrix}
 \label{subsec:dp_field_inductance}
-\todo{Discuss the equatorial double pancake ($2 \times 9 = 18$ turns, $70.65$~m total length), radial field variation across turns/stacks, total series inductance ($L_{\text{tot}} = 72.236$~mH), stored magnetic energy ($90.294$~MJ), and positive-definiteness check.}
+\todo{Discuss the equatorial double pancake ($2 \times 9 = 18$ turns, $71.66$~m total length), radial field variation across turns/stacks, total series inductance ($L_{\text{tot}} = 89.752$~mH), stored magnetic energy ($112.190$~MJ), inductive ramp voltage ($V = L\,\mathrm{d}I/\mathrm{d}t \approx 17.95$~V motivating turn insulation), and positive-definiteness check.}
 
 \begin{figure}[htbp]
     \centering
@@ -164,7 +196,7 @@
 
 \subsection{Double-Pancake Loss Breakdown and Radial Distribution}
 \label{subsec:ac_loss_results}
-\todo{Discuss the total AC loss per cycle ($31.89$~kJ, average power $61.93$~W), mechanism partition, ramp-up vs.\ ramp-down asymmetry, subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}} = 0.8234 < 1$), and turn-by-turn distribution (Table~\ref{tab:ac_loss_summary}).}
+\todo{Discuss the total AC loss per cycle ($33.01$~kJ, average power $64.10$~W), mechanism partition, ramp-up vs.\ ramp-down asymmetry, subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}} = 0.8237 < 1$), and turn-by-turn distribution (Table~\ref{tab:ac_loss_summary}).}
 
 \begin{figure}[htbp]
     \centering
@@ -181,11 +213,11 @@
 
 \subsection{Two-Branch 1D Transient Thermohydraulic Model}
 \label{subsec:cooling_model}
-\todo{Present the symmetric two-branch double-pancake hydraulic layout ($35.32$~m per branch, central inlet at highest field), governing 1D finite-volume energy equations (CoolProp SHe, Gnielinski convection, Wiedemann--Franz axial conduction, Cu--SS jacket contact, Darcy--Weisbach $\Delta P$), and two-way electro-thermal coupling.}
+\todo{Present the symmetric two-branch double-pancake hydraulic layout ($35.83$~m per branch, central inner-bore inlet at highest field splitting into two parallel pancake branches toward outer outlets), governing 1D finite-volume energy equations (CoolProp SHe, Gnielinski convection, Wiedemann--Franz axial conduction, Cu--SS jacket contact, Darcy--Weisbach $\Delta P$), noting that the low cryogenic thermal conductivity of the 2.0~mm glass--polyimide turn/pancake insulation ($k \sim 0.1$~W/(m$\cdot$K)) physically supports the conservative adiabatic turn-to-turn boundary assumption, and two-way electro-thermal coupling.}
 
 \subsection{Parametric \texorpdfstring{$(T_{\text{in}}, P_{\text{in}})$}{(Tin, Pin)} Sweep and Pareto-Optimal Point (13~K / 10~bar)}
 \label{subsec:cooling_pareto}
-\todo{Update text with current $4\times 76$ ($35.32$~m/branch, $B_{\text{peak}} = 14.973$~T, $T_{cs} = 20.15$~K) tradeoff numbers from \texttt{cooling\_tradeoff\_2d.csv} and \texttt{cooling\_tradeoff\_cables.csv}; motivate the Pareto knee at $13.0$~K / $10.0$~bar ($\dot{m}_{\min} = 2.281$~g/s).}
+\todo{Update text with current $4\times 76$ ($35.83$~m/branch, $B_{\text{peak}} = 14.993$~T, $T_{cs} = 20.13$~K) tradeoff numbers from \texttt{cooling\_tradeoff\_2d.csv} and \texttt{cooling\_tradeoff\_cables.csv}; motivate the Pareto knee at $13.0$~K / $10.0$~bar ($\dot{m}_{\min} = 2.310$~g/s, $W_{\text{el}} = 5.66$~kW).}
 
 \begin{figure}[htbp]
     \centering
@@ -203,7 +235,7 @@
 
 \subsection{Nominal Thermal-Hydraulic Performance and Co-Design Discussion}
 \label{subsec:cooling_nominal}
-\todo{Discuss transient temperature profiles, minimum margin $\Delta T_{cs,\min} = 5.013$~K at $s = 3.03$~m, $t = 250$~s, peak solid/jacket/helium temperatures ($\sim 21.1$~K), pressure drop ($17.38$~mbar), turbulent regime ($\mathrm{Re} > 5.1\times 10^4$), and energy balance (Table~\ref{tab:cooling_summary}).}
+\todo{Discuss transient temperature profiles, minimum margin $\Delta T_{cs,\min} = 5.008$~K at $s = 3.03$~m, $t = 250$~s, peak solid/jacket/helium temperatures ($\sim 21.4$~K), pressure drop ($18.15$~mbar), turbulent regime ($\mathrm{Re} > 5.1\times 10^4$), and energy balance (Table~\ref{tab:cooling_summary}).}
 
 % ==========================================================================
 % 6. NUMERICAL VERIFICATION AND VALIDATION (V&V)

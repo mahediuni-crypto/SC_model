@@ -11,115 +11,81 @@ from data.conductors import StackedSlotCable
 from data.coils import Solenoid
 
 
-def plot_cable_cross_section(cable, ax=None):
-    """Plot cable cross-section for CICC or stacked-slot assemblies."""
+def plot_cable_cross_section(cable: StackedSlotCable, ax=None):
+    """Plot cable cross-section for a stacked-slot VIPER-like CICC."""
+    if not isinstance(cable, StackedSlotCable):
+        raise TypeError("plot_cable_cross_section expects a StackedSlotCable instance")
+
     standalone = ax is None
     if standalone:
         fig, ax = plt.subplots(figsize=(4, 4))
 
-    if isinstance(cable, StackedSlotCable):
-        s_mm = 1e3
-        # Circular SS jacket
-        ax.add_patch(plt.Circle((0, 0), cable.jacket_outer_radius * s_mm,
-                                fc="#2e2e2e", ec="silver", lw=1.5,
-                                label="SS jacket"))
+    s_mm = 1e3
+    # Outer turn electrical insulation (glass-polyimide + VPI)
+    if cable.insulation_thick > 0.0:
+        ax.add_patch(plt.Circle(
+            (0, 0),
+            cable.insulated_outer_radius * s_mm,
+            fc="#2A9D8F", alpha=0.55, ec="#1B6B61", lw=1.2,
+            label=f"Turn insulation ({cable.insulation_thick*s_mm:.1f} mm)",
+        ))
 
-        # Copper former
-        ax.add_patch(plt.Circle((0, 0), cable.former_outer_radius * s_mm,
-                                fc="#B5B5B5", alpha=0.55, ec='#888888', lw=1.2,
-                                label=f"{cable.former_material} former"))
+    # Circular SS jacket
+    ax.add_patch(plt.Circle((0, 0), cable.jacket_outer_radius * s_mm,
+                            fc="#2e2e2e", ec="silver", lw=1.5,
+                            label="SS jacket"))
 
-        # Central helium channel
-        ax.add_patch(plt.Circle((0, 0), cable.helium_radius * s_mm,
-                                fc="#3399FF", alpha=0.75, ec='#1166CC', lw=0.8,
-                                label="He channel"))
-        ax.text(0, 0, "He", ha='center', va='center',
-                fontsize=7.5, color='white', fontweight='bold')
+    # Copper former
+    ax.add_patch(plt.Circle((0, 0), cable.former_outer_radius * s_mm,
+                            fc="#B5B5B5", alpha=0.55, ec='#888888', lw=1.2,
+                            label=f"{cable.former_material} former"))
 
-        # HTS stacks are radial petals: their long axis points away from He.
-        tangential_width = cable.stack.width * s_mm
-        radial_height = cable.stack.height * s_mm
-        for i, (cx, cy, theta) in enumerate(cable.stack_geometry):
-            rect = mpatches.Rectangle(
-                (cx * s_mm - tangential_width / 2, cy * s_mm - radial_height / 2),
-                tangential_width,
-                radial_height,
-                angle=np.degrees(theta + np.pi / 2),
-                rotation_point="center",
-                fc="#FFCC44", ec="#996600", lw=0.8,
-                label="HTS stack" if i == 0 else "")
-            ax.add_patch(rect)
-
-        xlim = cable.jacket_outer_radius * s_mm * 1.15
-        ax.set_xlim(-xlim, xlim)
-        ax.set_ylim(-xlim, xlim)
-        ax.set_aspect('equal')
-        ax.set_title(
-            f"VIPER-like CICC cross-section\n"
-            f"({cable.N_slots} slots × {cable.stack.N_tapes} tapes = "
-            f"{cable.N_slots * cable.stack.N_tapes} tapes, OD={cable.jacket_outer_diameter*1e3:.1f} mm)",
-            fontsize=9.5,
-        )
-        ax.legend(loc='upper right', fontsize=7.5, framealpha=0.88)
-        ax.set_xlabel("x (mm)")
-        ax.set_ylabel("y (mm)")
-        ax.grid(alpha=0.2)
-        # Add scale bar
-        scale_length = 5.0  # 5 mm
-        ax.plot([-xlim + 1.0, -xlim + 1.0 + scale_length], [-xlim + 1.2, -xlim + 1.2], 'k-', lw=2)
-        ax.text(-xlim + 1.0 + scale_length / 2, -xlim + 1.8, f'{scale_length:.0f} mm',
-                ha='center', va='bottom', fontsize=8)
-        if standalone:
-            plt.tight_layout(); plt.show()
-        return ax
-
-    s = cable.conduit_side
-    jk = cable.jacket_thick
-    r_avail = s / 2 - jk
-
-    ax.add_patch(plt.Rectangle((-s/2, -s/2), s, s,
-                                fc="#2e2e2e", ec="silver", lw=1.5,
-                                label="SS jacket"))
-
-    r_he = r_avail * 0.28
-    ax.add_patch(plt.Circle((0, 0), r_he,
-                              fc="#3399FF", alpha=0.7, ec='#1166CC', lw=0.8,
-                              label="He channel"))
+    # Central helium channel
+    ax.add_patch(plt.Circle((0, 0), cable.helium_radius * s_mm,
+                            fc="#3399FF", alpha=0.75, ec='#1166CC', lw=0.8,
+                            label="He channel"))
     ax.text(0, 0, "He", ha='center', va='center',
-            fontsize=7, color='white', fontweight='bold')
+            fontsize=7.5, color='white', fontweight='bold')
 
-    r_tape = r_avail * 0.62
-    w = cable.tape.width
-    t = cable.tape.thickness * 4
-    w = min(w, r_avail * 0.9)
+    # HTS stacks are radial petals: their long axis points away from He.
+    tangential_width = cable.stack.width * s_mm
+    radial_height = cable.stack.height * s_mm
+    for i, (cx, cy, theta) in enumerate(cable.stack_geometry):
+        rect = mpatches.Rectangle(
+            (cx * s_mm - tangential_width / 2, cy * s_mm - radial_height / 2),
+            tangential_width,
+            radial_height,
+            angle=np.degrees(theta + np.pi / 2),
+            rotation_point="center",
+            fc="#FFCC44", ec="#996600", lw=0.8,
+            label="HTS stack" if i == 0 else "")
+        ax.add_patch(rect)
 
-    angles = np.linspace(0, 2*np.pi, cable.N_tapes, endpoint=False)
-    for i, theta in enumerate(angles):
-        cx = r_tape * np.cos(theta)
-        cy = r_tape * np.sin(theta)
-        half_w = w / 2
-        half_t = t / 2
-        corners_local = np.array([
-            [-half_w, -half_t],
-            [ half_w, -half_t],
-            [ half_w,  half_t],
-            [-half_w,  half_t],
-        ])
-        rot = np.array([[np.cos(theta + np.pi/2), -np.sin(theta + np.pi/2)],
-                        [np.sin(theta + np.pi/2),  np.cos(theta + np.pi/2)]])
-        corners = corners_local @ rot.T + [cx, cy]
-        ax.add_patch(plt.Polygon(corners, fc="#FFCC44", ec="#996600", lw=0.8,
-                                  label="HTS tape" if i == 0 else ""))
-
-    ax.set_xlim(-s * 0.62, s * 0.62)
-    ax.set_ylim(-s * 0.62, s * 0.62)
+    xlim = cable.insulated_outer_radius * s_mm * 1.16
+    ax.set_xlim(-xlim, xlim)
+    ax.set_ylim(-xlim, xlim)
     ax.set_aspect('equal')
-    ax.set_title(f"CICC cross-section\n"
-                 f"({cable.N_tapes} HTS tapes, "
-                 f"{cable.conduit_side*1e3:.0f} mm conduit)", fontsize=9)
-    ax.legend(loc='upper right', fontsize=7, framealpha=0.7)
-    ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)")
-    ax.grid(alpha=0.15)
+    ins_note = (
+        f" + {cable.insulation_thick*s_mm:.1f} mm ins."
+        if cable.insulation_thick > 0.0
+        else ""
+    )
+    ax.set_title(
+        f"VIPER-like CICC cross-section\n"
+        f"({cable.N_slots} slots × {cable.stack.N_tapes} tapes = "
+        f"{cable.N_slots * cable.stack.N_tapes} tapes, "
+        f"OD={cable.jacket_outer_diameter*s_mm:.1f} mm{ins_note})",
+        fontsize=9.5,
+    )
+    ax.legend(loc='upper right', fontsize=7.5, framealpha=0.88)
+    ax.set_xlabel("x (mm)")
+    ax.set_ylabel("y (mm)")
+    ax.grid(alpha=0.2)
+    # Add scale bar
+    scale_length = 5.0  # 5 mm
+    ax.plot([-xlim + 1.0, -xlim + 1.0 + scale_length], [-xlim + 1.2, -xlim + 1.2], 'k-', lw=2)
+    ax.text(-xlim + 1.0 + scale_length / 2, -xlim + 1.8, f'{scale_length:.0f} mm',
+            ha='center', va='bottom', fontsize=8)
     if standalone:
         plt.tight_layout(); plt.show()
     return ax
@@ -132,6 +98,8 @@ def plot_solenoid_cross_section(sol: Solenoid, ax=None, double_pancake=None):
         fig, ax = plt.subplots(figsize=(5.5, 7))
 
     d = sol.cable.conduit_side
+    d_bare = sol.cable.jacket_outer_diameter
+    has_ins = sol.cable.insulation_thick > 0.0
     dp_indices = set(double_pancake.turn_indices) if double_pancake is not None else set()
     if not dp_indices and sol.layers:
         unique_z = sorted({round(lay.z_center, 10) for lay in sol.layers}, key=abs)
@@ -142,11 +110,20 @@ def plot_solenoid_cross_section(sol: Solenoid, ax=None, double_pancake=None):
 
     added_turn_label = False
     added_dp_label = False
+    added_ins_label = False
     for idx, lay in enumerate(sol.layers):
         is_dp = idx in dp_indices
+        if has_ins:
+            ins_label = None
+            if not added_ins_label:
+                ins_label = f"Turn insulation ({sol.cable.insulation_thick*1e3:.1f} mm/side)"
+                added_ins_label = True
+            ax.add_patch(plt.Rectangle(
+                (lay.r_center - d / 2, lay.z_center - d / 2), d, d,
+                fc="#A7DBD4", ec="#1B6B61", lw=0.25, alpha=0.85, label=ins_label))
         fc = "#EF4444" if is_dp else "#FFCC44"
         ec = "#7F1D1D" if is_dp else "#996600"
-        lw = 0.7 if is_dp else 0.4
+        lw = 0.6 if is_dp else 0.35
         label = None
         if is_dp and not added_dp_label:
             label = "Equatorial double pancake"
@@ -154,9 +131,10 @@ def plot_solenoid_cross_section(sol: Solenoid, ax=None, double_pancake=None):
         elif not is_dp and not added_turn_label:
             label = "CICC turns"
             added_turn_label = True
+        draw_side = d_bare if has_ins else d
         ax.add_patch(plt.Rectangle(
-            (lay.r_center - d / 2, lay.z_center - d / 2), d, d,
-            fc=fc, ec=ec, lw=lw, alpha=0.92, label=label))
+            (lay.r_center - draw_side / 2, lay.z_center - draw_side / 2), draw_side, draw_side,
+            fc=fc, ec=ec, lw=lw, alpha=0.95, label=label))
 
     x_max = sol.r_outer * 1.38
     ax.axhspan(-sol.height / 2, sol.height / 2,

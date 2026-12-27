@@ -196,7 +196,6 @@ flowchart TD
 | `CoolingSolution` | Stores minimum flow, 1D temperature/pressure/margin histories, and energy-balance checks. | [[solvers/cooling.py]] |
 | `MagneticFieldSolution` | Stores r/z grids and `Br`, `Bz`, and `Bmag` arrays. | [[data/solutions.py]] |
 | `InductanceSolution` | Stores the inductance matrix, total, eigenvalue range, and positive-definite check. | [[data/solutions.py]] |
-| `ACLossSolver` / `ACLossSolution` | Generic full-solenoid loss implementation also present in the active AC-loss module; `main.py` uses the double-pancake solver. | [[solvers/ac_loss.py]] |
 
 ### Visualization and utilities
 

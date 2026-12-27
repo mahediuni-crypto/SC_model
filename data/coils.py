@@ -34,11 +34,9 @@ class Solenoid:
     n_axial: int = field(init=False)  # number of axial layers
 
     def __post_init__(self):
-        # Initialize computed fields if not set
-        if not hasattr(self, '_computed'):
-            self.r_outer = self.r_inner
-            self.n_radial = 0
-            self.n_axial = 0
+        self.r_outer = self.r_inner
+        self.n_radial = 0
+        self.n_axial = 0
 
     @property
     def total_turns(self) -> int:
@@ -59,7 +57,7 @@ class Solenoid:
         print(f"  Outer radius       : {self.r_outer*100:.1f} cm")
         print(f"  Winding thickness  : {(self.r_outer-self.r_inner)*100:.1f} cm")
         print(f"  Height             : {self.height*100:.1f} cm")
-        print(f"  Cable conduit      : {self.cable.conduit_side*1e3:.0f} mm")
+        print(f"  Cable conduit      : {self.cable.conduit_side*1e3:.1f} mm")
         print(f"  Radial layers      : {self.n_radial}")
         print(f"  Axial layers       : {self.n_axial}")
         print(f"  Total turns        : {self.total_turns}")
