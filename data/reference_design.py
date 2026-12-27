@@ -11,6 +11,9 @@ REQUIRED_CURRENT_MARGIN = 0.0  # No additional Ic margin is specified in the pro
 SOLENOID_INNER_RADIUS_M = 0.50
 SOLENOID_MAX_HEIGHT_M = 1.50
 CURRENT_RAMP_RATE_A_PER_S = 0.2e3
+# Turn electrical insulation per conductor side (glass-polyimide + epoxy VPI,
+# 2.0 mm turn-to-turn and pancake-to-pancake, cf. ITER CS pulsed CICC practice).
+TURN_INSULATION_THICK_M = 1.0e-3
 
 # Operating pulse & supercritical-helium cooling defaults (Lab_Data/HTS_Design.txt)
 REQUIRED_TEMPERATURE_MARGIN_K = 5.0
@@ -44,6 +47,7 @@ def build_reference_conductor() -> tuple[HTSTape, StackedSlotCable]:
         slot_candidates=(4, 6, 8),
         jacket_outer_diameter=27.7e-3,
         jacket_thick=2.0e-3,
+        insulation_thick=TURN_INSULATION_THICK_M,
         former_material="Copper",
         helium_channel_diameter=7.0e-3,
         min_he_wall=1.0e-3,

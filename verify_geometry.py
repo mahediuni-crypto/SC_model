@@ -87,7 +87,7 @@ def central_helium_area_fraction_pct(cable: StackedSlotCable) -> float:
 
 
 def verify_self_consistency(cable: StackedSlotCable) -> float:
-    """Assert that the exact component areas close the overall conductor area."""
+    """Assert that exact bare-CICC and insulated component areas close."""
     areas = component_areas(cable)
     area_total = areas["Total conductor area"]
     area_sum = (
@@ -96,11 +96,20 @@ def verify_self_consistency(cable: StackedSlotCable) -> float:
         + areas[f"{cable.N_slots} HTS stacks (gross)"]
         + areas["Central helium channel"]
     )
-    rel_err = abs(area_sum - area_total) / area_total
+    rel_err_bare = abs(area_sum - area_total) / area_total
     assert np.isclose(area_sum, area_total, rtol=1e-12, atol=1e-18), (
-        f"Area balance failed: sum={mm2(area_sum):.6f} mm^2, total={mm2(area_total):.6f} mm^2"
+        f"Bare area balance failed: sum={mm2(area_sum):.6f} mm^2, total={mm2(area_total):.6f} mm^2"
     )
-    print(f"Area closure self-consistency: PASS (rel err = {rel_err:.2e})")
+    ins_sum = area_total + cable.A_insulation
+    rel_err_ins = abs(ins_sum - cable.A_insulated) / cable.A_insulated
+    assert np.isclose(ins_sum, cable.A_insulated, rtol=1e-12, atol=1e-18), (
+        f"Insulated area balance failed: sum={mm2(ins_sum):.6f} mm^2, total={mm2(cable.A_insulated):.6f} mm^2"
+    )
+    rel_err = max(rel_err_bare, rel_err_ins)
+    print(
+        f"Area closure self-consistency: PASS "
+        f"(bare rel err = {rel_err_bare:.2e}, insulated rel err = {rel_err_ins:.2e})"
+    )
     return float(rel_err)
 
 
@@ -119,6 +128,10 @@ def main() -> None:
         print(f"  Tape REBCO thickness     : {tape.t_rebco * 1e6:.2f} um")
         print(f"  Stack dimensions (w x h) : {cable.stack.width * 1e3:.2f} x {cable.stack.height * 1e3:.2f} mm")
         print(f"  Jacket OD / thickness    : {cable.jacket_outer_diameter * 1e3:.2f} / {cable.jacket_thick * 1e3:.2f} mm")
+        print(
+            f"  Turn insulation / pitch  : {cable.insulation_thick * 1e3:.2f} mm/side "
+            f"({2.0 * cable.insulation_thick * 1e3:.2f} mm turn-to-turn, pitch {cable.conduit_side * 1e3:.2f} mm)"
+        )
         print(f"  Central He channel ID    : {cable.helium_channel_diameter * 1e3:.2f} mm")
 
         areas = component_areas(cable)
@@ -129,6 +142,13 @@ def main() -> None:
         print(
             f"  {'  - of which REBCO':28s}: {mm2(cable.A_sc_total):9.3f} mm^2 "
             f"({100.0 * cable.A_sc_total / a_tot:5.2f}%)"
+        )
+        print(
+            f"  {'Turn electrical insulation':28s}: {mm2(cable.A_insulation):9.3f} mm^2 "
+            f"({100.0 * cable.A_insulation / cable.A_insulated:5.2f}% of insulated)"
+        )
+        print(
+            f"  {'Total insulated conductor':28s}: {mm2(cable.A_insulated):9.3f} mm^2 (100.00%)"
         )
 
         print()
@@ -153,6 +173,8 @@ def main() -> None:
             "n_slots": int(cable.N_slots),
             "tapes_per_slot": int(cable.stack.N_tapes),
             "total_tapes": int(cable.N_slots * cable.stack.N_tapes),
+            "insulation_thick_mm": float(cable.insulation_thick * 1e3),
+            "winding_pitch_mm": float(cable.conduit_side * 1e3),
             "he_wall_mm": float(margins["he_wall_m"] * 1e3),
             "jacket_corner_wall_mm": float(margins["jacket_corner_wall_m"] * 1e3),
             "slot_web_mm": float(margins["slot_web_m"] * 1e3),

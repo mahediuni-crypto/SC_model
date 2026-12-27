@@ -8,6 +8,7 @@ GEOMETRY VERIFICATION REPORT (VIPER-LIKE STACKED-SLOT CICC)
   Tape REBCO thickness     : 2.50 um
   Stack dimensions (w x h) : 4.00 x 4.94 mm
   Jacket OD / thickness    : 27.70 / 2.00 mm
+  Turn insulation / pitch  : 1.00 mm/side (2.00 mm turn-to-turn, pitch 29.70 mm)
   Central He channel ID    : 7.00 mm
 
 Component cross-sectional areas:
@@ -17,6 +18,8 @@ Component cross-sectional areas:
   4 HTS stacks (gross)        :    79.040 mm^2 (13.12%)
   Central helium channel      :    38.485 mm^2 ( 6.39%)
     - of which REBCO          :     3.040 mm^2 ( 0.50%)
+  Turn electrical insulation  :    90.164 mm^2 (13.01% of insulated)
+  Total insulated conductor   :   692.792 mm^2 (100.00%)
 
 Corner-aware copper-wall clearances:
   Annulus midpoint (slot_radius) : 7.675 mm
@@ -27,5 +30,5 @@ Radial/tangential stack clearance (4 slots): PASS
 
 VIPER central He-channel area fraction (A_He / A_internal): 8.724% (literature range 5-20% for solid-former VPI VIPER; cf. Hartwig 2020 ~8.7%, Paolo 6.25%; braided Nb3Sn CICC 30-40% does not apply)
 VIPER central He-channel fraction check: PASS
-Area closure self-consistency: PASS (rel err = 0.00e+00)
+Area closure self-consistency: PASS (bare rel err = 0.00e+00, insulated rel err = 0.00e+00)
 ====================================================================================

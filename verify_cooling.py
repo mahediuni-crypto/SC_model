@@ -20,8 +20,12 @@ sys.path.insert(0, os.path.dirname(__file__))
 from data.conductors import StackedSlotCable, TapeStack
 from data.materials import COPPER_DENSITY_KG_M3
 from data.reference_design import (
+    COOLING_INLET_PRESSURE_PA,
+    COOLING_INLET_TEMPERATURE_K,
+    COOLING_MAX_MASS_FLOW_KG_PER_S,
     CURRENT_RAMP_RATE_A_PER_S,
     REFERENCE_CURRENT_A,
+    REQUIRED_TEMPERATURE_MARGIN_K,
     build_reference_conductor,
 )
 from geometry.double_pancake import DoublePancake
@@ -214,7 +218,7 @@ def check_2_energy_balance_and_sizing(
         tape=tape,
         tapes_per_stack=cable.stack.N_tapes,
         operating_current_A=REFERENCE_CURRENT_A,
-        required_margin_K=5.0,
+        required_margin_K=REQUIRED_TEMPERATURE_MARGIN_K,
     )
 
     # Evaluate representative operating points within [4.5-50 K] and [5-20 bar]
@@ -229,13 +233,19 @@ def check_2_energy_balance_and_sizing(
         f"{'Ts_max [K]':>11} {'Tout_max [K]':>13} {'dP [mbar]':>10} {'Re_min':>9} {'Status':>8}"
     )
 
+    ref_T_in = float(COOLING_INLET_TEMPERATURE_K)
+    ref_P_in_bar = float(COOLING_INLET_PRESSURE_PA / 1e5)
     ref_cooling = None
     ref_ac = None
-    for T_in, P_in_bar in [(4.5, 6.0), (10.0, 10.0), (13.0, 10.0), (14.0, 10.0), (14.5, 10.0)]:
+    sweep_points = [(4.5, 6.0), (10.0, 10.0), (13.0, 10.0), (14.0, 10.0), (14.5, 10.0)]
+    if not any(np.isclose(t, ref_T_in) and np.isclose(p, ref_P_in_bar) for t, p in sweep_points):
+        sweep_points.append((ref_T_in, ref_P_in_bar))
+        sweep_points.sort()
+    for T_in, P_in_bar in sweep_points:
         cool_sol, ac_sol = cool_solver.compute(
             inlet_temperature_K=T_in,
             pressure_Pa=P_in_bar * 1e5,
-            maximum_mass_flow_kg_per_s=15.0e-3,
+            maximum_mass_flow_kg_per_s=COOLING_MAX_MASS_FLOW_KG_PER_S,
             ramp_rate_A_per_s=CURRENT_RAMP_RATE_A_PER_S,
             dt_s=0.5,
             n_cells_per_turn=8,
@@ -247,12 +257,12 @@ def check_2_energy_balance_and_sizing(
             f"{cool_sol.max_solid_temperature_K:11.2f} {cool_sol.max_outlet_temperature_K:13.2f} "
             f"{cool_sol.max_pressure_drop_Pa/1e2:10.2f} {cool_sol.min_reynolds_number:9.0f} {status:>8}"
         )
-        if T_in == 14.0 and P_in_bar == 10.0:
+        if np.isclose(T_in, ref_T_in) and np.isclose(P_in_bar, ref_P_in_bar):
             ref_cooling = cool_sol
             ref_ac = ac_sol
 
     assert ref_cooling is not None and ref_ac is not None
-    # Detailed report at T_in = 14.0 K, P_in = 10 bar (and also check 10 K, 10 bar at m_dot = 3.5 g/s)
+    # Detailed report at nominal operating point (and comparison at 10 K, 10 bar, m_dot = 3.5 g/s)
     c_10k = cool_solver.simulate_transient(
         inlet_temperature_K=10.0,
         pressure_Pa=10.0e5,
@@ -262,7 +272,7 @@ def check_2_energy_balance_and_sizing(
     )
 
     for label, c in [
-        ("Punto al limite del margine (T_in=14.0 K, P_in=10 bar, m_dot=m_min)", ref_cooling),
+        (f"Punto operativo nominale (T_in={ref_T_in:.1f} K, P_in={ref_P_in_bar:g} bar, m_dot=m_min)", ref_cooling),
         ("Punto con margine ampio (T_in=10.0 K, P_in=10 bar, m_dot=3.5 g/s)", c_10k),
     ]:
         print(f"\n--- {label} ---")
@@ -313,8 +323,8 @@ def check_3_sensitivity(
     print("CHECK 3: SENSIBILITA A GRIGLIA TEMPORALE (dt) E SPAZIALE (celle/spira)")
     print("=" * 86)
 
-    T_in = 14.0
-    P_in = 10.0e5
+    T_in = float(ref_cooling.inlet_temperature_K)
+    P_in = float(ref_cooling.pressure_Pa)
     m_fixed = ref_cooling.operating_mass_flow_kg_per_s
 
     # 3A. Temporal sensitivity at fixed spatial mesh (8 cells/turn = 80 cells/branch)
@@ -338,7 +348,7 @@ def check_3_sensitivity(
         t_runs.append(c_dt)
 
     ref_t = t_runs[-1]
-    print(f"3A. Sensibilita temporale dt (T_in={T_in} K, P_in=10 bar, m_dot={m_fixed*1e3:.3f} g/s, 8 celle/spira):")
+    print(f"3A. Sensibilita temporale dt (T_in={T_in:.1f} K, P_in={P_in/1e5:g} bar, m_dot={m_fixed*1e3:.3f} g/s, 8 celle/spira):")
     print(f"{'dt [s]':>7} {'N_t':>6} {'dTcs_min [K]':>13} {'Ts_max [K]':>11} {'Tout_max [K]':>13} {'dP [mbar]':>10} {'err dTcs [%]':>13}")
     for c in t_runs:
         rel_m = 100.0 * (c.minimum_temperature_margin_K - ref_t.minimum_temperature_margin_K) / ref_t.minimum_temperature_margin_K
@@ -372,7 +382,7 @@ def check_3_sensitivity(
         s_runs.append(c_sp)
 
     ref_s = s_runs[-1]
-    print(f"\n3B. Sensibilita spaziale celle/spira (dt=0.5 s, T_in={T_in} K, P_in=10 bar, m_dot={m_fixed*1e3:.3f} g/s):")
+    print(f"\n3B. Sensibilita spaziale celle/spira (dt=0.5 s, T_in={T_in:.1f} K, P_in={P_in/1e5:g} bar, m_dot={m_fixed*1e3:.3f} g/s):")
     print(f"{'celle/sp':>9} {'N_x':>5} {'ds [m]':>8} {'dTcs_min [K]':>13} {'Ts_max [K]':>11} {'Tout_max [K]':>13} {'err dTcs [%]':>13}")
     for c in s_runs:
         rel_s = 100.0 * (c.minimum_temperature_margin_K - ref_s.minimum_temperature_margin_K) / ref_s.minimum_temperature_margin_K
@@ -428,8 +438,13 @@ def check_4_constraints_and_cables(
         print(f"{name:<34} {val:<24} {'PASS' if ok else 'FAIL':>6}")
         assert ok, f"Constraint failed: {name} ({val})"
 
-    # 4B. Parametric cable comparison at T_in = 14.0 K, P_in = 10 bar (and T_in = 10.0 K)
-    print("\n4B. Test parametrico configurazione cavo (T_in=14.0 K, P_in=10 bar, dt=0.5 s, 8 celle/spira):")
+    # 4B. Parametric cable comparison at the reference operating point
+    T_ref = float(ref_cooling.inlet_temperature_K)
+    P_ref = float(ref_cooling.pressure_Pa)
+    print(
+        f"\n4B. Test parametrico configurazione cavo "
+        f"(T_in={T_ref:.1f} K, P_in={P_ref/1e5:g} bar, dt=0.5 s, 8 celle/spira):"
+    )
     print(f"{'Layout cavo':<18} {'Tape':>5} {'T_cs(15T) [K]':>14} {'m_min [g/s]':>12} {'dTcs_min [K]':>13} {'Ts_max [K]':>11} {'dP [mbar]':>10}")
     for n_slots, n_tapes in [(4, 76), (6, 52), (4, 90)]:
         test_cab = StackedSlotCable(
@@ -437,6 +452,7 @@ def check_4_constraints_and_cables(
             N_slots=n_slots,
             jacket_outer_diameter=cable.jacket_outer_diameter,
             jacket_thick=cable.jacket_thick,
+            insulation_thick=cable.insulation_thick,
             former_material=cable.former_material,
             helium_channel_diameter=cable.helium_channel_diameter,
             min_he_wall=cable.min_he_wall,
@@ -459,11 +475,11 @@ def check_4_constraints_and_cables(
             tape=tape,
             tapes_per_stack=n_tapes,
             operating_current_A=REFERENCE_CURRENT_A,
-            required_margin_K=5.0,
+            required_margin_K=REQUIRED_TEMPERATURE_MARGIN_K,
         ).compute(
-            inlet_temperature_K=14.0,
-            pressure_Pa=10.0e5,
-            maximum_mass_flow_kg_per_s=15.0e-3,
+            inlet_temperature_K=T_ref,
+            pressure_Pa=P_ref,
+            maximum_mass_flow_kg_per_s=COOLING_MAX_MASS_FLOW_KG_PER_S,
             ramp_rate_A_per_s=CURRENT_RAMP_RATE_A_PER_S,
             dt_s=0.5,
             n_cells_per_turn=8,

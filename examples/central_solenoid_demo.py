@@ -17,10 +17,11 @@ def main():
     # Create conductor
     tape = HTSTape(
         width=4e-3,
-        thickness=0.1e-3,
-        t_rebco=1e-6,
-        t_copper=20e-6,
-        t_substrate=50e-6,
+        thickness=65e-6,
+        t_rebco=2.5e-6,
+        t_copper=10e-6,
+        t_substrate=40e-6,
+        hermes_ic77_sf=120.0,
     )
 
     stack = TapeStack(
@@ -34,6 +35,7 @@ def main():
         N_slots=4,
         jacket_outer_diameter=27.7e-3,
         jacket_thick=2.0e-3,
+        insulation_thick=1.0e-3,
         former_material="Copper",
         helium_channel_diameter=7.0e-3,
     )

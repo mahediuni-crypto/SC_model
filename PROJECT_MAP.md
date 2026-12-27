@@ -20,6 +20,8 @@ below open the corresponding source files in Obsidian.
 - [[geometry/solenoid_builder.py|Solenoid design and sizing]]
 - [[solvers/conductor_field.py|Coupled field at the conductor]]
 - [[solvers/magnetic_field.py|Solenoid magnetic-field solver]]
+- [[analyze_cooling_tradeoff.py|Cryogenic operating-point & Pareto tradeoff analysis]]
+- [[verify_geometry.py|Geometry V&V]] · [[verify_ac_loss.py|AC-loss V&V]] · [[verify_cooling.py|1D cooling V&V]]
 
 ## Component relationship map
 
@@ -41,7 +43,12 @@ flowchart TD
     ACLoss["ac_loss.py<br/>DoublePancakeACLossSolver"]
     Cooling["cooling.py<br/>HeliumCoolingSolver"]
     Results["solutions.py<br/>field + inductance result records"]
-    Plots["visualization/<br/>geometry and field plots"]
+    State["utils/design_state.py<br/>design_state.json sync"]
+    Tables["utils/report_tables.py<br/>report_tables.tex + CSVs"]
+    Plots["visualization/<br/>geometry, field, and AC-loss plots"]
+    Tradeoff["analyze_cooling_tradeoff.py<br/>T_in / P_in / cable Pareto"]
+    Verify["verify_geometry.py<br/>verify_ac_loss.py<br/>verify_cooling.py"]
+    VReport["utils/verification_report.py<br/>verification_table.tex + JSON"]
 
     Main --> Ref
     Ref --> Material
@@ -60,6 +67,8 @@ flowchart TD
     Main --> Cooling
     Main --> Inductance
     Main --> BField
+    Main --> State
+    Main --> Tables
     Main --> Plots
     Coil --> Cable
     DP --> Coil
@@ -72,6 +81,12 @@ flowchart TD
     Inductance --> BField
     Inductance --> Results
     BField --> Results
+    Tradeoff --> State
+    Tradeoff --> Cooling
+    Verify --> State
+    Verify --> ACLoss
+    Verify --> Cooling
+    Verify --> VReport
 ```
 
 ## Active runtime, step by step
@@ -117,11 +132,26 @@ flowchart TD
 8. **Calculate inductance.**
    [[solvers/inductance.py|`InductanceSolver`]] calculates pairwise turn
    inductances and returns an `InductanceSolution`.
-9. **Save and visualize outputs.** `main()` writes the inductance matrix and
-   double-pancake field samples to CSV, builds a background solenoid field map,
-   and calls the plotting functions in
-   [[visualization/geometry_plots.py|`geometry_plots.py`]] and
+9. **Save state, tables, and visualize outputs.** `main()` persists the active
+   design via [[utils/design_state.py|`save_design_state()`]] (`design_state.json`),
+   writes the inductance matrix, double-pancake field, AC-loss, and cooling
+   histories to CSV, exports publication-ready LaTeX/CSV summaries via
+   [[utils/report_tables.py|`export_report_tables()`]] (`report_tables.tex`,
+   `geometry_summary.csv`, `ac_loss_summary.csv`), builds a background solenoid
+   field map, writes `runtime_report.txt`, and calls the plotting functions in
+   [[visualization/geometry_plots.py|`geometry_plots.py`]],
+   [[visualization/ac_loss_plots.py|`ac_loss_plots.py`]], and
    [[visualization/field_plots.py|`field_plots.py`]].
+10. **Downstream tradeoff and verification suites.**
+    [[analyze_cooling_tradeoff.py|`analyze_cooling_tradeoff.py`]] and the three
+    V&V suites ([[verify_geometry.py|`verify_geometry.py`]],
+    [[verify_ac_loss.py|`verify_ac_loss.py`]],
+    [[verify_cooling.py|`verify_cooling.py`]]) load the synchronized active
+    design through [[utils/design_state.py|`load_active_design()`]] and record
+    verification metrics via
+    [[utils/verification_report.py|`verification_report.py`]] into
+    `verification_*.txt`, `verification_results.json`, and
+    `verification_table.tex`.
 
 ## Class and component index
 
@@ -166,17 +196,29 @@ flowchart TD
 | `CoolingSolution` | Stores minimum flow, 1D temperature/pressure/margin histories, and energy-balance checks. | [[solvers/cooling.py]] |
 | `MagneticFieldSolution` | Stores r/z grids and `Br`, `Bz`, and `Bmag` arrays. | [[data/solutions.py]] |
 | `InductanceSolution` | Stores the inductance matrix, total, eigenvalue range, and positive-definite check. | [[data/solutions.py]] |
-| `ACLossSolver` / `ACLossSolution` | Generic full-solenoid loss implementation also present in the active AC-loss module; `main.py` uses the double-pancake solver. | [[solvers/ac_loss.py]] |
 
 ### Visualization and utilities
 
 | Component | Responsibility | Source |
 |---|---|---|
 | `plot_geometry_overview()` | Cable and solenoid geometry figures. | [[visualization/geometry_plots.py]] |
+| `plot_ac_loss()` | Transient power waveforms, energy partition, and radial per-turn AC loss figure. | [[visualization/ac_loss_plots.py]] |
 | `plot_bfield()` | Background field map and field-line plot. | [[visualization/field_plots.py]] |
 | `plot_double_pancake_field()` | Field summary by CICC in the selected two rows. | [[visualization/field_plots.py]] |
+| `save_design_state()` / `load_active_design()` | Persists and validates `design_state.json` and `double_pancake_field.csv` across scripts. | [[utils/design_state.py]] |
+| `export_report_tables()` | Exports booktabs LaTeX (`report_tables.tex`) and CSV geometry/AC-loss summary tables. | [[utils/report_tables.py]] |
+| `tee_to_file()` / `record_verification_section()` | Captures V&V console logs (`verification_*.txt`) and updates `verification_results.json` and `verification_table.tex`. | [[utils/verification_report.py]] |
 | Physical constants | Shared constants such as vacuum permeability `MU0`. | [[utils/constants.py]] |
 | Elliptic-integral helpers | Shared mathematical helper functions. | [[utils/math_utils.py]] |
+
+### Tradeoff analysis and verification suites
+
+| Script | Responsibility | Source |
+|---|---|---|
+| `analyze_cooling_tradeoff.py` | 2D $(T_{\text{in}}, P_{\text{in}})$ and cable-variant supercritical-He cryogenic-cost Pareto analysis. | [[analyze_cooling_tradeoff.py]] |
+| `verify_geometry.py` | Corner-aware clearance, area closure, and VIPER central He-channel area fraction verification. | [[verify_geometry.py]] |
+| `verify_ac_loss.py` | Analytical Bean/Awaji-Kajikawa/Kim residuals, energy conservation, grid sensitivity, and compliance checks. | [[verify_ac_loss.py]] |
+| `verify_cooling.py` | Analytical 1D steady/transient residuals, CoolProp enthalpy balance, mesh sensitivity, and constraint checks. | [[verify_cooling.py]] |
 
 ## Modeling notes
 
@@ -200,12 +242,12 @@ flowchart TD
   Darcy-Weisbach pressure drop (excluding inter-pancake joints and 3D current
   redistribution).
 
-## Supporting and historical areas
+## Supporting and generated files
 
 - [[Lab_Data/HTS_Design.txt|`Lab_Data/`]] contains measured/reference data used
   by the project.
 - [[Source/|`Source/`]] contains background papers, reports, and presentations.
-- `solvers/*_old.py` files are historical alternatives; they are not imported
-  by the active `main.py` path.
-- The root-level CSV and image outputs are generated by `main.py`; they are
-  results, not source modules.
+- Root-level CSVs, PNGs, `design_state.json`, `runtime_report.txt`,
+  `report_tables.tex`, `verification_*.txt`, `verification_results.json`, and
+  `verification_table.tex` are generated outputs from `main.py`,
+  `analyze_cooling_tradeoff.py`, and `verify_*.py` (not source modules).

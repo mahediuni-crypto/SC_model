@@ -12,7 +12,7 @@
 \toprule
 Parameter & Value & Unit / Share \\
 \midrule
-REBCO tape width $\times$ thickness & $4.0 \times 0.06$ & mm \\
+REBCO tape width $\times$ thickness & $4.0 \times 0.065$ & mm \\
 REBCO superconducting layer thickness & 2.50 & $\mu$m \\
 Tape $I_c$ (77~K, self-field) & 120.0 & A \\
 Number of radial slots ($N_{\text{slots}}$) & 4 & -- \\
@@ -20,15 +20,19 @@ Tapes per slot ($N_{\text{tapes}}$) & 76 & -- \\
 Total HTS tapes per CICC & 304 & -- \\
 Stack cross-section ($w \times h$) & $4.0 \times 4.94$ & mm \\
 Stainless-steel jacket OD / thickness & 27.7 / 2.0 & mm \\
+Turn insulation (glass--polyimide + VPI) & 1.0 (2.0 turn-to-turn) & mm \\
+Insulated conductor OD / winding pitch & 29.7 & mm \\
 Central helium channel diameter & 7.0 & mm \\
 \midrule
-Total CICC cross-sectional area & 602.63 & mm$^2$ (100.0\%) \\
+Bare CICC cross-sectional area & 602.63 & mm$^2$ (100.0\%) \\
 Stainless-steel jacket area & 161.48 & mm$^2$ (26.8\%) \\
 Copper former net area & 323.63 & mm$^2$ (53.7\%) \\
 HTS tape stacks gross area & 79.04 & mm$^2$ (13.1\%) \\
 \quad of which REBCO superconductor & 3.04 & mm$^2$ (0.50\%) \\
 Central helium channel area & 38.48 & mm$^2$ (6.4\%) \\
-Internal helium void fraction & 8.72 & \% \\
+Turn electrical insulation area & 90.16 & mm$^2$ (13.0\% ins.) \\
+Total insulated conductor area & 692.79 & mm$^2$ \\
+Central He-channel area fraction ($A_{\text{He}} / A_{\text{int}}$) & 8.72 & \% \\
 Radial/tangential stack clearance check & PASS & -- \\
 \bottomrule
 \end{tabular}
@@ -46,22 +50,22 @@ Radial/tangential stack clearance check & PASS & -- \\
 Parameter & Value & Unit \\
 \midrule
 Radial winding layers ($N_r$) & 9 & -- \\
-Axial pancake layers ($N_z$) & 32 & -- \\
-Total turns ($N_r \times N_z$) & 288 & -- \\
+Axial pancake layers ($N_z$) & 38 & -- \\
+Total turns ($N_r \times N_z$) & 342 & -- \\
 Inner clear-bore radius ($r_{\text{in}}$) & 0.5000 & m \\
-Outer winding radius ($r_{\text{out}}$) & 0.7493 & m \\
-Radial winding thickness ($\Delta r$) & 0.2493 & m \\
-Total winding height ($H$) & 0.8864 & m \\
-Equatorial double-pancake cable length & 70.65 & m \\
+Outer winding radius ($r_{\text{out}}$) & 0.7673 & m \\
+Radial winding thickness ($\Delta r$) & 0.2673 & m \\
+Total winding height ($H$) & 1.1286 & m \\
+Equatorial double-pancake cable length & 71.66 & m \\
 \midrule
 Operating current ($I_{\text{op}}$) & 50.00 & kA \\
-Total Ampere-turns ($NI$) & 14.400 & MA$\cdot$turns \\
-Coupled peak conductor field ($B_{\text{peak}}$) & 14.973 & T \\
+Total Ampere-turns ($NI$) & 17.100 & MA$\cdot$turns \\
+Coupled peak conductor field ($B_{\text{peak}}$) & 14.993 & T \\
 Conductor field limit & 15.00 & T \\
-Cable $I_c$ at 20~K, $B_{\text{peak}}$ & 50.26 & kA (+0.5\%) \\
-Current-sharing temperature $T_{cs}(B_{\text{peak}}, I_{\text{op}})$ & 20.15 & K \\
-Total series inductance ($L_{\text{tot}}$) & 72.236 & mH \\
-Stored magnetic energy ($\frac{1}{2} L I^2$) & 90.294 & MJ \\
+Cable $I_c$ at 20~K, $B_{\text{peak}}$ & 50.22 & kA (+0.4\%) \\
+Current-sharing temperature $T_{cs}(B_{\text{peak}}, I_{\text{op}})$ & 20.13 & K \\
+Total series inductance ($L_{\text{tot}}$) & 89.752 & mH \\
+Stored magnetic energy ($\frac{1}{2} L I^2$) & 112.190 & MJ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -77,17 +81,17 @@ Stored magnetic energy ($\frac{1}{2} L I^2$) & 90.294 & MJ \\
 \toprule
 Loss mechanism & Energy [kJ] & Share [\%] & Avg. power [W] & Peak power [W] \\
 \midrule
-\quad HTS hysteresis (ramp-up) & 18.9381 & 59.39 & 36.77 & -- \\
-\quad HTS hysteresis (ramp-down) & 10.9330 & 34.29 & 21.23 & -- \\
-HTS hysteresis (total) & 29.8711 & 93.68 & 58.00 & 124.73 \\
-Inter-tape coupling & 1.8449 & 5.79 & 3.58 & 7.15 \\
-Copper former eddy & 0.1691 & 0.53 & 0.33 & 0.66 \\
-SS jacket eddy & 0.0007 & 0.0023 & 0.0014 & 0.0014 \\
+\quad HTS hysteresis (ramp-up) & 19.5904 & 59.34 & 38.04 & -- \\
+\quad HTS hysteresis (ramp-down) & 11.3405 & 34.35 & 22.02 & -- \\
+HTS hysteresis (total) & 30.9309 & 93.70 & 60.06 & 127.48 \\
+Inter-tape coupling & 1.9048 & 5.77 & 3.70 & 7.41 \\
+Copper former eddy & 0.1746 & 0.53 & 0.34 & 0.68 \\
+SS jacket eddy & 0.0007 & 0.0023 & 0.0014 & 0.0015 \\
 \midrule
-\textbf{Total AC loss} & \textbf{31.8858} & \textbf{100.00} & \textbf{61.91} & \textbf{127.01} \\
+\textbf{Total AC loss} & \textbf{33.0111} & \textbf{100.00} & \textbf{64.10} & \textbf{129.82} \\
 \midrule
-Peak total power (ramp-up / ramp-down) & \multicolumn{4}{r}{127.01~W / 67.81~W (global peak at $t = 250.0$~s)} \\
-Subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}}$) & \multicolumn{4}{r}{0.8234 ($< 1.0$), $\min I_{c,\text{tape}} = 199.76$~A} \\
+Peak total power (ramp-up / ramp-down) & \multicolumn{4}{r}{129.82~W / 70.19~W (global peak at $t = 250.0$~s)} \\
+Subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}}$) & \multicolumn{4}{r}{0.8237 ($< 1.0$), $\min I_{c,\text{tape}} = 199.67$~A} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -97,20 +101,20 @@ Subcritical check ($\max I_{\text{stack}}/I_{c,\text{stack}}$) & \multicolumn{4}
 % ==========================================================================
 \begin{table}[htbp]
 \centering
-\caption{Coupled 1D transient supercritical-helium cooling summary for the equatorial double pancake (two symmetric branches of 35.32~m each).}
+\caption{Coupled 1D transient supercritical-helium cooling summary for the equatorial double pancake (two symmetric branches of 35.83~m each).}
 \label{tab:cooling_summary}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Parameter & Value & Unit \\
 \midrule
 Helium inlet temperature / pressure & 13.00 / 10.00 & K / bar \\
-Minimum feasible mass flow ($\Delta T_{cs} \ge 5.0$~K) & 2.281 (1.141 per branch) & g/s \\
-Minimum temperature margin ($\Delta T_{cs,\min}$) & 5.013 & K \\
+Minimum feasible mass flow ($\Delta T_{cs} \ge 5.0$~K) & 2.310 (1.155 per branch) & g/s \\
+Minimum temperature margin ($\Delta T_{cs,\min}$) & 5.008 & K \\
 Location / time of $\Delta T_{cs,\min}$ & $s = 3.03$~m, $t = 250.0$~s & -- \\
-Peak solid / SS jacket / helium temperature & 21.14 / 21.13 / 21.10 & K \\
-Maximum pressure drop ($\Delta P_{\max}$) & 17.38 & mbar \\
-Reynolds number range & 51301--63650 & -- \\
-Convection coefficient $h$ range & 477--498 & W/(m$^2\cdot$K) \\
+Peak solid / SS jacket / helium temperature & 21.40 / 21.40 / 21.35 & K \\
+Maximum pressure drop ($\Delta P_{\max}$) & 18.15 & mbar \\
+Reynolds number range & 51637--64457 & -- \\
+Convection coefficient $h$ range & 482--503 & W/(m$^2\cdot$K) \\
 1D CoolProp enthalpy balance rel. error & 0.046 & \% \\
 Cooling design compliance check & PASS & -- \\
 \bottomrule

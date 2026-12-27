@@ -90,12 +90,14 @@ def main():
     print("\n" + "=" * 72)
     print("REPORT-READY DESIGN SUMMARY")
     print("=" * 72)
-    print(f"Tape width/thickness       : {tape.width * 1e3:.1f} / {tape.thickness * 1e3:.2f} mm")
+    print(f"Tape width/thickness       : {tape.width * 1e3:.1f} / {tape.thickness * 1e3:.3f} mm")
     print(f"Hermes Ic(77 K, self-field): {tape.hermes_ic77_sf:.1f} A per 4 mm tape")
     print(f"CICC slots                 : {cable.N_slots}")
     print(f"Tapes per slot             : {cable.stack.N_tapes}")
     print(f"Total HTS tapes            : {cable.N_slots * cable.stack.N_tapes}")
     print(f"CICC jacket outer diameter: {cable.jacket_outer_diameter * 1e3:.1f} mm")
+    print(f"Turn insulation thickness : {cable.insulation_thick * 1e3:.1f} mm/side "
+          f"({2.0 * cable.insulation_thick * 1e3:.1f} mm turn-to-turn, pitch {cable.conduit_side * 1e3:.1f} mm)")
     print(f"Helium channel diameter    : {cable.helium_channel_diameter * 1e3:.1f} mm")
     print(f"Design current             : {design.current / 1e3:.3f} kA")
     print(f"Cable Ic at {REFERENCE_TEMPERATURE_K:g} K, Bpeak: {cable_ic / 1e3:.3f} kA")
@@ -115,7 +117,8 @@ def main():
     print(f"Conductor field limit     : {design.target_field:.6f} T")
     print(f"Coupled field limit check : {'PASS' if coupled_field_pass else 'EXCEEDS LIMIT'}")
     print(f"Equatorial double pancake: {double_pancake.turns_per_pancake} turns per pancake, "
-          f"{double_pancake.turn_count} turns total; no added insulation gap")
+          f"{double_pancake.turn_count} turns total; turn insulation {cable.insulation_thick * 1e3:.1f} mm/side "
+          f"(winding pitch {cable.conduit_side * 1e3:.1f} mm)")
     print(f"Double-pancake axial rows : {double_pancake.pancake_z_positions_m[0]:.6f}, "
           f"{double_pancake.pancake_z_positions_m[1]:.6f} m")
     print(f"Double-pancake cable length: {double_pancake.conductor_length_m:.3f} m")

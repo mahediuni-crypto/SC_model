@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from data.conductors import StackedSlotCable, TapeStack
 from data.reference_design import (
+    COOLING_INLET_PRESSURE_PA,
+    COOLING_INLET_TEMPERATURE_K,
+    COOLING_MAX_MASS_FLOW_KG_PER_S,
     CURRENT_RAMP_RATE_A_PER_S,
     REFERENCE_CURRENT_A,
     build_reference_conductor,
@@ -441,6 +444,7 @@ def check_4_constraints_and_parametric(
             N_slots=n_slots,
             jacket_outer_diameter=cable.jacket_outer_diameter,
             jacket_thick=cable.jacket_thick,
+            insulation_thick=cable.insulation_thick,
             former_material=cable.former_material,
             helium_channel_diameter=cable.helium_channel_diameter,
             min_he_wall=cable.min_he_wall,
@@ -472,7 +476,7 @@ def check_4_constraints_and_parametric(
             f"{test_ac.max_current_ratio:9.4f}"
         )
 
-    # 4C. Backward-compatibility check with existing HeliumCoolingSolver
+    # 4C. Coupled compatibility check with 1D HeliumCoolingSolver at nominal operating point
     ac_solver = DoublePancakeACLossSolver(dp, dp_field, tape)
     cooling, _ = HeliumCoolingSolver(
         double_pancake=dp,
@@ -481,15 +485,17 @@ def check_4_constraints_and_parametric(
         tapes_per_stack=cable.stack.N_tapes,
         operating_current_A=REFERENCE_CURRENT_A,
     ).compute(
-        inlet_temperature_K=4.5,
-        pressure_Pa=5.0e5,
-        maximum_mass_flow_kg_per_s=15e-3,
+        inlet_temperature_K=COOLING_INLET_TEMPERATURE_K,
+        pressure_Pa=COOLING_INLET_PRESSURE_PA,
+        maximum_mass_flow_kg_per_s=COOLING_MAX_MASS_FLOW_KG_PER_S,
         ramp_rate_A_per_s=CURRENT_RAMP_RATE_A_PER_S,
     )
     print(
-        f"\n4C. Compatibilita con HeliumCoolingSolver attuale (bilancio 0D, 4.5 K / 5 bar):\n"
-        f"    Carico medio = {cooling.heat_load_W:.2f} W -> m_dot_min (0D) = "
-        f"{cooling.minimum_mass_flow_kg_per_s*1e3:.3f} g/s (<= 15 g/s: {cooling.passes_available_flow_limit})"
+        f"\n4C. Compatibilita con HeliumCoolingSolver 1D "
+        f"({COOLING_INLET_TEMPERATURE_K:g} K / {COOLING_INLET_PRESSURE_PA/1e5:g} bar):\n"
+        f"    Carico medio = {cooling.heat_load_W:.2f} W -> m_dot_min (1D) = "
+        f"{cooling.minimum_mass_flow_kg_per_s*1e3:.3f} g/s "
+        f"(<= {COOLING_MAX_MASS_FLOW_KG_PER_S*1e3:g} g/s: {cooling.passes_available_flow_limit})"
     )
     print("CHECK 4: PASS")
     print("=" * 84)

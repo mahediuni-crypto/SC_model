@@ -53,6 +53,8 @@ def save_design_state(
         "total_tapes": int(cable.N_slots * cable.stack.N_tapes),
         "jacket_outer_diameter_m": float(cable.jacket_outer_diameter),
         "jacket_thick_m": float(cable.jacket_thick),
+        "insulation_thick_m": float(cable.insulation_thick),
+        "winding_pitch_m": float(cable.conduit_side),
         "helium_channel_diameter_m": float(cable.helium_channel_diameter),
         "double_pancake_turn_indices": [int(i) for i in double_pancake.turn_indices],
         "double_pancake_length_m": float(double_pancake.conductor_length_m),
@@ -117,6 +119,12 @@ def load_active_design(
         and np.isclose(
             float(state.get("jacket_outer_diameter_m", -1.0)),
             cable.jacket_outer_diameter,
+            rtol=1e-6,
+            atol=1e-9,
+        )
+        and np.isclose(
+            float(state.get("insulation_thick_m", -1.0)),
+            cable.insulation_thick,
             rtol=1e-6,
             atol=1e-9,
         )
