@@ -28,7 +28,11 @@
 % --- Callout Boxes & Styling ---
 \usepackage{xcolor}
 \usepackage[most]{tcolorbox}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc}
 \definecolor{politoblue}{RGB}{0, 51, 102}
+\definecolor{politolight}{RGB}{235, 241, 248}
+\definecolor{politogray}{RGB}{246, 247, 249}
+\definecolor{accentwarm}{RGB}{178, 60, 30}
 
 % --- Hyperlinks & References ---
 \usepackage{hyperref}
@@ -129,7 +133,136 @@ To meet these requirements, the study is structured into five sequential enginee
 
 \subsection{Integrated Multi-Physics Modeling Workflow}
 \label{subsec:workflow}
-\todo{Summarize the coupled modeling architecture: experimental tape characterization $\rightarrow$ CICC sizing $\rightarrow$ coupled solenoid/cable EM field \& inductance $\rightarrow$ transient AC losses $\rightarrow$ 1D transient SHe cooling \& Pareto operating-point selection.}
+
+To capture the tight interaction between HTS critical-current physics, conductor geometry, magnetostatics, pulsed dissipation, and cryogenic heat removal in a fully self-consistent manner, the entire design is implemented as a modular Python framework orchestrated by a single driver (\texttt{main.py}). Rather than relying on decoupled hand calculations, every stage exchanges physical fields and constraints through well-defined interfaces and persists the active solenoid geometry and equatorial field map in a synchronized state record (\texttt{design\_state.json}). This guarantees that the nominal transient simulation, parametric cryogenic trade-offs, automated summary tables, and independent verification suites all operate on the exact same reference design. Figure~\ref{fig:modeling_workflow} illustrates the end-to-end data flow and coupling structure of the workflow.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    node distance=0.75cm and 0.60cm,
+    stage/.style={
+        rectangle, rounded corners=3pt,
+        draw=politoblue, line width=0.8pt,
+        fill=politolight,
+        text width=4.35cm, align=center,
+        inner sep=5pt, minimum height=2.00cm
+    },
+    coupled/.style={
+        rectangle, rounded corners=3pt,
+        draw=politoblue, line width=0.9pt,
+        fill=white,
+        text width=5.45cm, align=center,
+        inner sep=5pt, minimum height=1.95cm
+    },
+    downstream/.style={
+        rectangle, rounded corners=3pt,
+        draw=politoblue!75!black, line width=0.75pt,
+        fill=politogray,
+        text width=5.45cm, align=center,
+        inner sep=5pt, minimum height=1.50cm
+    },
+    flow/.style={-{Stealth[length=2.2mm, width=1.6mm]}, line width=0.85pt, draw=politoblue},
+    feedback/.style={-{Stealth[length=2.2mm, width=1.6mm]}, line width=0.85pt, draw=accentwarm, dashed},
+    lbl/.style={font=\scriptsize, text=politoblue!85!black, align=center}
+]
+
+% --- Row 1: Upstream Material & Electromagnetic Chain (centered on cicc) ---
+\node[stage] (cicc) {
+    \textbf{2. CICC Layout Sizing}\\
+    {\scriptsize (Section~\ref{sec:em_design})}\\[3pt]
+    {\scriptsize VIPER-like slots, Cu/SS/He\\
+    areas, insulation \& clearances}
+};
+
+\node[stage, left=of cicc] (mat) {
+    \textbf{1. Tape Characterization}\\
+    {\scriptsize (Section~\ref{sec:lab_characterization})}\\[3pt]
+    {\scriptsize Lab $I$--$V$, $R(T)$ \& Hermes data\\
+    $\Rightarrow I_c(T,B)$, $T_{cs}(B,I)$}
+};
+
+\node[stage, right=of cicc] (em) {
+    \textbf{3. Coupled EM \& Inductance}\\
+    {\scriptsize (Section~\ref{sec:em_design})}\\[3pt]
+    {\scriptsize Fixed-$I$ $(N_r,N_z)$ sweep, $B(r,z)$\\
+    + 2D self-field, DP map \& $\mathbf{L}$}
+};
+
+% --- Row 2: Two-Way Coupled Electro-Thermal Core (symmetrically centered) ---
+\coordinate (row2mid) at ($(cicc.south) + (0, -2.15cm)$);
+
+\node[coupled, anchor=east] (ac) at ($(row2mid) + (-0.90cm, 0)$) {
+    \textbf{4. Transient AC-Loss Solver}\\
+    {\scriptsize (Section~\ref{sec:ac_losses})}\\[3pt]
+    {\scriptsize $515$~s pulse: stack hysteresis (up/down),\\
+    inter-tape coupling, Cu/SS eddy $q_{\text{AC}}(s,t)$}
+};
+
+\node[coupled, anchor=west] (cool) at ($(row2mid) + (0.90cm, 0)$) {
+    \textbf{5. 1D Transient SHe Cooling}\\
+    {\scriptsize (Section~\ref{sec:cooling})}\\[3pt]
+    {\scriptsize 2-branch FV (CoolProp, Gnielinski, $\Delta P$);\\
+    bisection for $\dot{m}_{\min}$ ($\Delta T_{cs} \ge 5.0$~K)}
+};
+
+% --- Shaded Box for Two-Way EM-TH Loop ---
+\coordinate (emthBot) at ($(ac.south) + (0, -0.50cm)$);
+\begin{pgfonlayer}{background}
+    \node[
+        draw=accentwarm!75!black, dashed, line width=0.8pt,
+        rounded corners=5pt, fill=accentwarm!5,
+        inner xsep=9pt, inner ysep=8pt,
+        fit=(ac) (cool) (emthBot)
+    ] (emthbox) {};
+    \node[font=\scriptsize\bfseries, text=accentwarm, anchor=south]
+        at ($(emthbox.south) + (0, 2pt)$)
+        {Two-Way Electro-Thermal Fixed-Point Loop (converged to $<0.2\%$ in $E_{\text{AC}}$ and $\dot{m}_{\min}$)};
+\end{pgfonlayer}
+
+% --- Row 3: Downstream Trade-Off & Numerical Verification ---
+\node[downstream, below=1.40cm of ac] (pareto) {
+    \textbf{Cryogenic Operating-Point Trade-Off}\\
+    {\scriptsize (Section~\ref{sec:cooling})}\\[2pt]
+    {\scriptsize 2D $(T_{\text{in}},P_{\text{in}})$ \& cable-variant sweep:\\
+    Pareto front of $W_{\text{el}}$ vs.\ $\dot{m}_{\min}$}
+};
+
+\node[downstream, below=1.40cm of cool] (vv) {
+    \textbf{Numerical Verification Suites}\\
+    {\scriptsize (Section~\ref{sec:verification})}\\[2pt]
+    {\scriptsize Analytical residuals, area/energy closure,\\
+    $\Delta t$ \& $\Delta s$ convergence, spec checks}
+};
+
+% --- Connecting Arrows ---
+\draw[flow] (mat) -- (cicc);
+\draw[flow] (cicc) -- (em);
+
+% Route cleanly in the open corridor between Row 1 and emthbox
+\coordinate (routeY) at ($(cicc.south)!0.50!(emthbox.north)$);
+\draw[flow] (em.south) -- (em.south |- routeY)
+    -- node[lbl, fill=white, inner sep=2pt, pos=0.50] {Coupled DP field $B(s,t)$}
+    (ac.north |- routeY) -- (ac.north);
+
+% Forward & feedback arrows inside EM-TH loop
+\draw[flow] ([yshift=5pt]ac.east) -- node[lbl, above=1pt] {$q_{\text{AC}}(s,t)$} ([yshift=5pt]cool.west);
+\draw[feedback] ([yshift=-5pt]cool.west) -- node[font=\scriptsize, text=accentwarm, below=1pt] {$T_{\text{solid}}(s,t)$} ([yshift=-5pt]ac.east);
+
+% Downstream synchronized state arrows
+\draw[flow] (emthbox.south -| pareto.north) -- node[lbl, left=3pt] {\texttt{design\_state.json}} (pareto.north);
+\draw[flow] (emthbox.south -| vv.north) -- node[lbl, right=3pt] {\texttt{design\_state.json}} (vv.north);
+
+\end{tikzpicture}
+\caption{Integrated multi-physics modeling workflow linking tape characterization, CICC and solenoid electromagnetic design, two-way coupled transient AC-loss and 1D supercritical-helium thermohydraulics, cryogenic operating-point optimization, and independent numerical verification.}
+\label{fig:modeling_workflow}
+\end{figure}
+
+At the foundation of the workflow, the laboratory $I$--$V$ and $R(T)$ measurements are combined with the Hermes reference lift-factor dataset to build a continuous critical-current surface $I_c(T, B)$ and its exact Newton-inverted current-sharing temperature $T_{cs}(B, I)$ (Section~\ref{sec:lab_characterization}). These strand-level properties drive the VIPER-like CICC sizing---setting the slot and tape counts, copper-stabilizer clearances, central helium channel, stainless-steel jacket, and $1.0$~mm/side glass--polyimide turn insulation---and feed a fixed-current discrete sweep over radial and axial winding counts $(N_r, N_z)$ to attain the target peak conductor field $B_{\text{peak}} \le 15.0$~T within the $H \le 1.50$~m envelope (Section~\ref{sec:em_design}). Crucially, the field evaluation avoids self-field double counting: at every sampling point across the four HTS stacks of a turn, the axisymmetric elliptic-integral field produced by all \emph{other} turns in the solenoid is superposed with the local 2D cross-sectional self-field of the cable. From the selected winding, the solver extracts both the coupled field distribution along the equatorial double pancake and the full turn-to-turn mutual-inductance matrix $\mathbf{L}$ used to verify magnetic energy storage and inductive ramp voltage.
+
+Over the $515$~s trapezoidal current cycle, the electromagnetic dissipation and thermal-hydraulic response are tightly coupled: conductor heating lowers the local critical current $I_c(T, B)$ (modifying the hysteresis penetration field) and raises the normal-metal electrical resistivity $\rho_{\text{Cu}}(T, B)$ that governs inter-tape coupling and eddy currents. To capture this feedback, the transient AC-loss solver (Section~\ref{sec:ac_losses}) and the 1D transient supercritical-helium cooling solver (Section~\ref{sec:cooling}) are executed inside a two-way electro-thermal fixed-point loop. Starting from an initial conductor temperature estimate, the AC-loss model evaluates the turn- and time-resolved heat deposition $q_{\text{AC}}(s, t)$ from homogenized-stack hysteresis (distinguishing ramp-up and ramp-down magnetization), Campbell--Wilson inter-tape coupling, and copper/jacket eddy currents. The thermohydraulic solver then integrates the coupled 1D finite-volume energy equations for the supercritical helium, the lumped copper/HTS solid, and the stainless-steel jacket across the two symmetric parallel branches of the equatorial double pancake, employing bisection to determine the minimum total mass flow rate $\dot{m}_{\min}$ that guarantees $\Delta T_{cs}(s, t) \ge 5.0$~K everywhere in space and time. The resulting turn-averaged solid temperature history $T_{\text{solid}}(s, t)$ is fed back to update $q_{\text{AC}}(s, t)$, repeating until both the cycle-integrated AC energy and $\dot{m}_{\min}$ converge within a $0.2\%$ relative tolerance.
+
+Finally, the synchronized electromagnetic state feeds two downstream activities: a two-dimensional parametric sweep over the admissible $(T_{\text{in}}, P_{\text{in}})$ window and candidate tape counts that maps $\dot{m}_{\min}$ against estimated cryoplant wall-plug power to locate the Pareto-optimal operating point (Section~\ref{sec:cooling}), and three standalone numerical verification suites covering geometry closure, analytical AC-loss benchmarks, and 1D cooling conservation and mesh convergence (Section~\ref{sec:verification}). It is emphasized that these suites establish \emph{code and solution verification} rather than full-system experimental validation: while the single-tape $I_c(T, B)$ law is anchored to laboratory measurements and Hermes reference data (Section~\ref{sec:lab_characterization}), experimental validation of the coupled CICC electromagnetic losses and 1D thermohydraulic response against dedicated conductor test facilities (e.g., SULTAN or VIPER-scale experiments) lies outside the scope of this conceptual study and is identified as future work. Throughout the workflow, three deliberate modeling abstractions are maintained and tracked: uniform transport-current sharing among the four cable slots, axisymmetric circular-turn magnetostatics without inter-pancake resistive joints or current-lead heat leaks, and adiabatic turn-to-turn thermal boundaries---a conservative assumption physically supported by the low cryogenic thermal conductivity of the $2.0$~mm turn-to-turn glass--polyimide insulation.
 
 % ==========================================================================
 % 2. EXPERIMENTAL CHARACTERIZATION OF THE HTS REBCO TAPE
@@ -238,12 +371,12 @@ To meet these requirements, the study is structured into five sequential enginee
 \todo{Discuss transient temperature profiles, minimum margin $\Delta T_{cs,\min} = 5.008$~K at $s = 3.03$~m, $t = 250$~s, peak solid/jacket/helium temperatures ($\sim 21.4$~K), pressure drop ($18.15$~mbar), turbulent regime ($\mathrm{Re} > 5.1\times 10^4$), and energy balance (Table~\ref{tab:cooling_summary}).}
 
 % ==========================================================================
-% 6. NUMERICAL VERIFICATION AND VALIDATION (V&V)
+% 6. NUMERICAL VERIFICATION
 % ==========================================================================
-\section{Numerical Verification and Validation}
+\section{Numerical Verification}
 \label{sec:verification}
 
-\todo{Summarize the independent V\&V suites (\texttt{verify\_geometry.py}, \texttt{verify\_ac\_loss.py}, \texttt{verify\_cooling.py}): analytical residual checks, energy/area conservation, temporal and spatial mesh convergence, and design constraint compliance (Table~\ref{tab:vv_summary}).}
+\todo{Summarize the independent numerical verification suites (\texttt{verify\_geometry.py}, \texttt{verify\_ac\_loss.py}, \texttt{verify\_cooling.py}): analytical residual checks, energy/area conservation, temporal and spatial mesh convergence, and design constraint compliance (Table~\ref{tab:verification_summary}). Explicitly distinguish code/solution verification from experimental validation, noting that experimental validation of the full CICC AC-loss and 1D SHe cooling models (e.g., against VIPER/SULTAN test data) is left as future work.}
 
 \input{../verification_table}
 
@@ -253,7 +386,7 @@ To meet these requirements, the study is structured into five sequential enginee
 \section{Conclusions}
 \label{sec:conclusions}
 
-\todo{Summarize the final $4\times 76$ VIPER-like CICC and $13$~K / $10$~bar cooling design, margins achieved against all project specifications, and modeling limitations / future work.}
+\todo{Summarize the final $4\times 76$ VIPER-like CICC and $13$~K / $10$~bar cooling design, margins achieved against all project specifications, and modeling limitations / future work (including experimental validation of full-scale CICC AC losses and forced-flow SHe cooling against test-facility data, inter-pancake joints, and 3D current redistribution).}
 
 % ==========================================================================
 % APPENDIX: AUTO-GENERATED DESIGN TABLES (live link to report_tables.tex)

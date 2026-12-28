@@ -21,7 +21,7 @@ below open the corresponding source files in Obsidian.
 - [[solvers/conductor_field.py|Coupled field at the conductor]]
 - [[solvers/magnetic_field.py|Solenoid magnetic-field solver]]
 - [[analyze_cooling_tradeoff.py|Cryogenic operating-point & Pareto tradeoff analysis]]
-- [[verify_geometry.py|Geometry V&V]] · [[verify_ac_loss.py|AC-loss V&V]] · [[verify_cooling.py|1D cooling V&V]]
+- [[verify_geometry.py|Geometry verification]] · [[verify_ac_loss.py|AC-loss verification]] · [[verify_cooling.py|1D cooling verification]]
 
 ## Component relationship map
 
@@ -144,7 +144,7 @@ flowchart TD
    [[visualization/field_plots.py|`field_plots.py`]].
 10. **Downstream tradeoff and verification suites.**
     [[analyze_cooling_tradeoff.py|`analyze_cooling_tradeoff.py`]] and the three
-    V&V suites ([[verify_geometry.py|`verify_geometry.py`]],
+    verification suites ([[verify_geometry.py|`verify_geometry.py`]],
     [[verify_ac_loss.py|`verify_ac_loss.py`]],
     [[verify_cooling.py|`verify_cooling.py`]]) load the synchronized active
     design through [[utils/design_state.py|`load_active_design()`]] and record
@@ -207,7 +207,7 @@ flowchart TD
 | `plot_double_pancake_field()` | Field summary by CICC in the selected two rows. | [[visualization/field_plots.py]] |
 | `save_design_state()` / `load_active_design()` | Persists and validates `design_state.json` and `double_pancake_field.csv` across scripts. | [[utils/design_state.py]] |
 | `export_report_tables()` | Exports booktabs LaTeX (`report_tables.tex`) and CSV geometry/AC-loss summary tables. | [[utils/report_tables.py]] |
-| `tee_to_file()` / `record_verification_section()` | Captures V&V console logs (`verification_*.txt`) and updates `verification_results.json` and `verification_table.tex`. | [[utils/verification_report.py]] |
+| `tee_to_file()` / `record_verification_section()` | Captures verification console logs (`verification_*.txt`) and updates `verification_results.json` and `verification_table.tex`. | [[utils/verification_report.py]] |
 | Physical constants | Shared constants such as vacuum permeability `MU0`. | [[utils/constants.py]] |
 | Elliptic-integral helpers | Shared mathematical helper functions. | [[utils/math_utils.py]] |
 

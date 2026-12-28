@@ -3,7 +3,7 @@
 Uses the exact cross-sectional area properties and corner-aware clearance checks
 defined on `StackedSlotCable` (consistent with `main.py` and `report_tables.tex`),
 and saves the full verification report to `verification_geometry.txt` plus the
-shared LaTeX V&V table `verification_table.tex`.
+shared LaTeX verification table `verification_table.tex`.
 """
 
 from __future__ import annotations

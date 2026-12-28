@@ -1,4 +1,4 @@
-"""Verification report tee-logger and LaTeX V&V summary table exporter."""
+"""Verification report tee-logger and LaTeX verification summary table exporter."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def export_verification_latex(
     data: dict[str, Any],
     tex_path: str = VERIFICATION_TEX_PATH,
 ) -> None:
-    """Write a publication-ready booktabs LaTeX V&V summary table."""
+    """Write a publication-ready booktabs LaTeX verification summary table."""
     g = data.get("geometry", {})
     a = data.get("ac_loss", {})
     c = data.get("cooling", {})
@@ -201,9 +201,9 @@ def export_verification_latex(
         "% via utils/verification_report.py. Requires \\usepackage{booktabs}.",
         "\\begin{table}[htbp]",
         "\\centering",
-        "\\caption{Summary of numerical verification (V\\&V) checks across conductor geometry, "
+        "\\caption{Summary of numerical verification checks across conductor geometry, "
         "transient AC-loss, and 1D supercritical-helium cooling solvers.}",
-        "\\label{tab:vv_summary}",
+        "\\label{tab:verification_summary}",
         "\\resizebox{\\textwidth}{!}{%",
         "\\begin{tabular}{@{}llllc@{}}",
         "\\toprule",
