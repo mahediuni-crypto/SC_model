@@ -13,8 +13,9 @@
 
 % --- Figures and Captions ---
 \usepackage{graphicx}
-\graphicspath{{./}{../}}  % Look in REPORT/ first, then project root ../
+\graphicspath{{./}{./figures/}{../}{../Elaborazione_Lab/}}  % REPORT/, REPORT/figures/, root, Elaborazione_Lab/
 \usepackage{float}        % Forced placement [H]
+\usepackage[section]{placeins}  % Prevent floats from crossing section boundaries (\FloatBarrier)
 \usepackage{subcaption}   % Side-by-side figures (subfigures)
 \usepackage{caption}
 \captionsetup{font=small, labelfont=bf}
@@ -84,9 +85,13 @@
 \end{titlepage}
 
 % ==========================================================================
-% TABLE OF CONTENTS
+% TABLE OF CONTENTS, LIST OF FIGURES, AND LIST OF TABLES
 % ==========================================================================
 \tableofcontents
+\clearpage
+\listoffigures
+\vspace{1cm}
+\listoftables
 \newpage
 
 % ==========================================================================
@@ -104,7 +109,7 @@ This work addresses the conceptual electromagnetic and thermal-hydraulic design 
 
 \begin{table}[htbp]
 \centering
-\caption{Prescribed project specifications and cryogenic operating envelope.}
+\caption[Prescribed project specifications and cryogenic envelope]{Prescribed project specifications and cryogenic operating envelope.}
 \label{tab:project_specs}
 \renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
@@ -134,7 +139,7 @@ To meet these requirements, the study is structured into five sequential enginee
 \subsection{Integrated Multi-Physics Modeling Workflow}
 \label{subsec:workflow}
 
-To capture the tight interaction between HTS critical-current physics, conductor geometry, magnetostatics, pulsed dissipation, and cryogenic heat removal in a fully self-consistent manner, the entire design is implemented as a modular Python framework orchestrated by a single driver (\texttt{main.py}). Rather than relying on decoupled hand calculations, every stage exchanges physical fields and constraints through well-defined interfaces and persists the active solenoid geometry and equatorial field map in a synchronized state record (\texttt{design\_state.json}). This guarantees that the nominal transient simulation, parametric cryogenic trade-offs, automated summary tables, and independent verification suites all operate on the exact same reference design. Figure~\ref{fig:modeling_workflow} illustrates the end-to-end data flow and coupling structure of the workflow.
+The five tasks above are implemented in a single Python workflow (\texttt{main.py}) so that all physics modules stay consistent. After sizing the magnet, the solver saves the active geometry and equatorial field map to \texttt{design\_state.json}. Downstream cryogenic trade-offs, summary tables, and verification scripts all read this same file. Figure~\ref{fig:modeling_workflow} shows how the modules connect.
 
 \begin{figure}[htbp]
 \centering
@@ -254,15 +259,13 @@ To capture the tight interaction between HTS critical-current physics, conductor
 \draw[flow] (emthbox.south -| vv.north) -- node[lbl, right=3pt] {\texttt{design\_state.json}} (vv.north);
 
 \end{tikzpicture}
-\caption{Integrated multi-physics modeling workflow linking tape characterization, CICC and solenoid electromagnetic design, two-way coupled transient AC-loss and 1D supercritical-helium thermohydraulics, cryogenic operating-point optimization, and independent numerical verification.}
+\caption[Integrated multi-physics modeling workflow]{Integrated multi-physics modeling workflow linking tape characterization, CICC and solenoid electromagnetic design, two-way coupled transient AC-loss and 1D supercritical-helium thermohydraulics, cryogenic operating-point optimization, and independent numerical verification.}
 \label{fig:modeling_workflow}
 \end{figure}
 
-At the foundation of the workflow, the laboratory $I$--$V$ and $R(T)$ measurements are combined with the Hermes reference lift-factor dataset to build a continuous critical-current surface $I_c(T, B)$ and its exact Newton-inverted current-sharing temperature $T_{cs}(B, I)$ (Section~\ref{sec:lab_characterization}). These strand-level properties drive the VIPER-like CICC sizing---setting the slot and tape counts, copper-stabilizer clearances, central helium channel, stainless-steel jacket, and $1.0$~mm/side glass--polyimide turn insulation---and feed a fixed-current discrete sweep over radial and axial winding counts $(N_r, N_z)$ to attain the target peak conductor field $B_{\text{peak}} \le 15.0$~T within the $H \le 1.50$~m envelope (Section~\ref{sec:em_design}). Crucially, the field evaluation avoids self-field double counting: at every sampling point across the four HTS stacks of a turn, the axisymmetric elliptic-integral field produced by all \emph{other} turns in the solenoid is superposed with the local 2D cross-sectional self-field of the cable. From the selected winding, the solver extracts both the coupled field distribution along the equatorial double pancake and the full turn-to-turn mutual-inductance matrix $\mathbf{L}$ used to verify magnetic energy storage and inductive ramp voltage.
+Two couplings are central to the solver architecture. First, to avoid double counting the conductor self-field during magnetic sizing (Section~\ref{sec:em_design}), the field at each point inside the four HTS stacks is evaluated by adding the axisymmetric field of all \emph{other} solenoid turns to the local 2D self-field of the cable itself. Second, because conductor heating lowers $I_c(T, B)$ and raises copper resistivity $\rho_{\text{Cu}}(T, B)$ during the $515$~s pulse, the AC-loss model (Section~\ref{sec:ac_losses}) and the 1D supercritical-helium cooling model (Section~\ref{sec:cooling}) are solved in a two-way fixed-point loop. At each iteration, the cooling solver uses bisection to find the minimum total helium flow $\dot{m}_{\min}$ that keeps $\Delta T_{cs}(s, t) \ge 5.0$~K everywhere, and then passes the turn-averaged solid temperature $T_{\text{solid}}(s, t)$ back to update the AC losses until both cycle energy and $\dot{m}_{\min}$ converge within $0.2\%$.
 
-Over the $515$~s trapezoidal current cycle, the electromagnetic dissipation and thermal-hydraulic response are tightly coupled: conductor heating lowers the local critical current $I_c(T, B)$ (modifying the hysteresis penetration field) and raises the normal-metal electrical resistivity $\rho_{\text{Cu}}(T, B)$ that governs inter-tape coupling and eddy currents. To capture this feedback, the transient AC-loss solver (Section~\ref{sec:ac_losses}) and the 1D transient supercritical-helium cooling solver (Section~\ref{sec:cooling}) are executed inside a two-way electro-thermal fixed-point loop. Starting from an initial conductor temperature estimate, the AC-loss model evaluates the turn- and time-resolved heat deposition $q_{\text{AC}}(s, t)$ from homogenized-stack hysteresis (distinguishing ramp-up and ramp-down magnetization), Campbell--Wilson inter-tape coupling, and copper/jacket eddy currents. The thermohydraulic solver then integrates the coupled 1D finite-volume energy equations for the supercritical helium, the lumped copper/HTS solid, and the stainless-steel jacket across the two symmetric parallel branches of the equatorial double pancake, employing bisection to determine the minimum total mass flow rate $\dot{m}_{\min}$ that guarantees $\Delta T_{cs}(s, t) \ge 5.0$~K everywhere in space and time. The resulting turn-averaged solid temperature history $T_{\text{solid}}(s, t)$ is fed back to update $q_{\text{AC}}(s, t)$, repeating until both the cycle-integrated AC energy and $\dot{m}_{\min}$ converge within a $0.2\%$ relative tolerance.
-
-Finally, the synchronized electromagnetic state feeds two downstream activities: a two-dimensional parametric sweep over the admissible $(T_{\text{in}}, P_{\text{in}})$ window and candidate tape counts that maps $\dot{m}_{\min}$ against estimated cryoplant wall-plug power to locate the Pareto-optimal operating point (Section~\ref{sec:cooling}), and three standalone numerical verification suites covering geometry closure, analytical AC-loss benchmarks, and 1D cooling conservation and mesh convergence (Section~\ref{sec:verification}). It is emphasized that these suites establish \emph{code and solution verification} rather than full-system experimental validation: while the single-tape $I_c(T, B)$ law is anchored to laboratory measurements and Hermes reference data (Section~\ref{sec:lab_characterization}), experimental validation of the coupled CICC electromagnetic losses and 1D thermohydraulic response against dedicated conductor test facilities (e.g., SULTAN or VIPER-scale experiments) lies outside the scope of this conceptual study and is identified as future work. Throughout the workflow, three deliberate modeling abstractions are maintained and tracked: uniform transport-current sharing among the four cable slots, axisymmetric circular-turn magnetostatics without inter-pancake resistive joints or current-lead heat leaks, and adiabatic turn-to-turn thermal boundaries---a conservative assumption physically supported by the low cryogenic thermal conductivity of the $2.0$~mm turn-to-turn glass--polyimide insulation.
+Three modeling simplifications are adopted throughout the study: uniform current sharing among the four cable slots, axisymmetric circular turns without resistive joints or current-lead heat leaks, and adiabatic turn-to-turn thermal boundaries (justified by the low thermal conductivity of the $2.0$~mm glass--polyimide insulation). Finally, note that the standalone test suites in Section~\ref{sec:verification} perform \emph{code and solution verification} (analytical benchmarks, energy closure, and mesh convergence), not full-system experimental validation. While the single-tape $I_c(T, B)$ model is based on laboratory and Hermes data (Section~\ref{sec:lab_characterization}), experimental validation of full-scale CICC AC losses and cooling against dedicated test facilities (e.g., VIPER or SULTAN) is left as future work.
 
 % ==========================================================================
 % 2. EXPERIMENTAL CHARACTERIZATION OF THE HTS REBCO TAPE
@@ -272,11 +275,150 @@ Finally, the synchronized electromagnetic state feeds two downstream activities:
 
 \subsection{Laboratory Setup and \texorpdfstring{$I$--$V$ / $R(T)$}{I-V / R(T)} Measurements}
 \label{subsec:lab_setup}
-\todo{Describe the experimental campaign on the 4~mm REBCO tape (ambient resistive test, cooling curves, magnetic-field tests, $I_c$ criterion, $T_c$ extraction from \texttt{Lab\_Data/}).}
+
+The laboratory campaign tested a commercial $4.0$~mm-wide REBCO coated conductor ($50\,\mu\text{m}$ Hastelloy substrate, thin buffer stack, $\sim 1\,\mu\text{m}$ REBCO layer, $2\,\mu\text{m}$ silver cap, and $20\,\mu\text{m}$ copper stabilizer on each side). Since an uncut $4.0$~mm tape carries more than $100$~A at $77$~K---above the lab power supply limit---a narrow micro-bridge ($w_{\text{bridge}} \approx 0.3$~mm, $L_{\text{bridge}} \approx 1.0$~cm) was laser-cut at the center. Measurements used a four-probe layout (outer current leads, inner twisted-pair voltage taps, and a nearby cryogenic thermometer) immersed in liquid nitrogen ($\text{LN}_2$). To test the effect of a transverse magnetic field, two and four small permanent magnets were stacked directly above the bridge in dedicated runs.
+
+\paragraph{Ambient check and cool-down.}
+At room temperature ($286.2 \pm 0.2$~K, $I = 0.1$--$0.5$~A), the sample showed clean ohmic behavior ($R_{\text{amb}} = 43.33~\text{m}\Omega$, $R^2 = 0.999994$, zero-current offset $0.38$~mV), confirming good contacts (Figure~\ref{fig:lab_rt}, inset). During cool-down at $I = 0.1$~A from $287.6$~K to $76.7$~K, the apparent resistance $R = V/I$ fell from $47.5~\text{m}\Omega$ to $16.9~\text{m}\Omega$ at $100$~K. Because normal-state REBCO is much more resistive than copper, this normal branch mainly reflects the parallel copper stabilizer. Upon $\text{LN}_2$ immersion, the thermometer cooled to $76.8$--$77.0$~K ahead of the sample holder; once the bridge itself crossed $T_c \approx 92$~K, resistance dropped by more than $3.5$ orders of magnitude down to the $\sim 3.0\,\mu\Omega$ noise floor ($V \approx 0.30\,\mu\text{V}$; Figure~\ref{fig:lab_rt}).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{lab_rt_ohmic.png}
+    \caption[Cool-down $R(T)$ transition and ambient ohmic check]{Cool-down resistance $R(T)$ at $I = 0.1$~A showing the copper-dominated normal branch and the sharp superconducting transition (with room-temperature ohmic check in the inset).}
+    \label{fig:lab_rt}
+\end{figure}
+
+\paragraph{Cryogenic $I$--$V$ curves and power-law fits.}
+At $T \approx 76.9$~K, stepped DC $I$--$V$ sweeps were acquired at self-field ($\Delta I = 0.1$~A fine run and $\Delta I = 0.2$~A repeat run) and with 2 and 4 permanent magnets. To remove power-supply step transients, each plateau was averaged over its settled second half, and the flat low-current baseline $V_{\text{bg}}$ ($0.22$--$0.39\,\mu\text{V}$) was subtracted. Near the transition onset, the voltage follows the flux-creep power law
+\begin{equation}
+    V - V_{\text{bg}} = V_c \left(\frac{I}{I_c}\right)^{N_1},
+    \label{eq:iv_power_law}
+\end{equation}
+with $V_c = 1.0\,\mu\text{V}$ ($E_c = 1.0\,\mu\text{V/cm}$ across the $\sim 1.0$~cm bridge). Figures~\ref{fig:lab_iv_linear} and \ref{fig:lab_iv_loglog} show the measured curves on linear and log--log scales; Table~\ref{tab:lab_iv_summary} and Figure~\ref{fig:lab_ic_n} summarize the extracted critical currents and power-law exponents.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{lab_iv_linear.png}
+    \caption[Linear background-subtracted $I$--$V$ curves at $76.9$~K]{Linear background-subtracted $I$--$V$ curves at $T \approx 76.9$~K comparing the two self-field runs and the 2- and 4-magnet in-field tests.}
+    \label{fig:lab_iv_linear}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{lab_iv_loglog.png}
+    \caption[Log--log $I$--$V$ curves and dual power-law fits]{Log--log $I$--$V$ curves illustrating the $V_c = 1.0\,\mu\text{V}$ criterion and the dual power-law fits: initial transition slope $N_1$ (solid) and high-voltage crossover slope $N_2$ (dashed).}
+    \label{fig:lab_iv_loglog}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption[Laboratory micro-bridge $I$--$V$ fits at $76.9$~K]{Summary of laboratory micro-bridge $I$--$V$ fits at $T \approx 76.9$~K ($V_c = 1.0\,\mu\text{V}$; Fit~1 over $0.05$--$3.5\,\mu\text{V}$, Fit~2 above $10$--$20\,\mu\text{V}$).}
+\label{tab:lab_iv_summary}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Test configuration & $V_{\text{bg}}$ [$\mu$V] & $I_c^{\text{fit}}$ [A] & $I_c^{\text{int}}$ [A] & $N_1$ ($R^2$) & $N_2$ ($R^2$) & $\Delta I_c$ vs.\ SF \\
+\midrule
+Self-field ($\Delta I = 0.1$~A) & $0.267$ & $1.91$ & $1.91$ & $22.0$ ($0.985$) & $7.34$ ($0.995$) & -- \\
+Self-field repeat ($\Delta I = 0.2$~A) & $0.294$ & $1.87$ & $1.87$ & $12.7^\dagger$ ($0.999$) & $6.99$ ($0.996$) & $-2.4\%$ \\
+2 permanent magnets ($\Delta I = 0.1$~A) & $0.392$ & $1.21$ & $1.20$ & $14.0$ ($0.998$) & $6.54$ ($0.995$) & $-37.0\%$ \\
+4 permanent magnets ($\Delta I = 0.1$~A) & $0.224$ & $0.64$ & $0.64$ & $10.7$ ($0.999$) & $3.73$ ($0.994$) & $-66.4\%$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\footnotesize $^\dagger$The coarser $0.2$~A step spans fewer points below $1\,\mu\text{V}$ and blends the transition knee with the upper branch.}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{lab_ic_n_summary.png}
+    \caption[Field-induced reduction of bridge $I_c$ and exponents]{Summary of bridge critical current $I_c$ and power-law exponents ($N_1$, $N_2$) across the three magnetic-field configurations.}
+    \label{fig:lab_ic_n}
+\end{figure}
+
+\paragraph{Key findings.}
+\begin{itemize}
+    \item \textbf{Repeatability and slope bend ($N_1 \rightarrow N_2$):} The two self-field runs agree within $2.4\%$ in $I_c$ and reach the same voltage at $3.0$~A ($85.7\,\mu\text{V}$). Above $\sim 10\,\mu\text{V}$, every log--log curve bends to a lower slope $N_2$ as current begins sharing into the parallel copper layer; because $R_{\text{Cu}}(77~\text{K}) \sim 12$--$16~\text{m}\Omega$ carries only a few milliamperes at $85\,\mu\text{V}$, current spreading into the wider bridge pads and local self-heating also contribute.
+    \item \textbf{Magnetic-field suppression:} Adding 2 and 4 magnets cuts $I_c$ by $37\%$ and $66\%$ and broadens the transition ($N_1$ falls from $22.0$ to $10.7$; Figure~\ref{fig:lab_ic_n}). In the 2-magnet file the temperature channel was unlogged (\texttt{0.0~K}), though the sample stayed immersed in the same $\text{LN}_2$ bath.
+    \item \textbf{Bridge-to-tape scaling:} Multiplying the bridge $I_c$ by $4.0 / 0.3$ gives only $25.5$~A---well below the $\sim 120$~A rating of an uncut $4.0$~mm tape---because laser cutting thermally degrades both edges of the narrow $0.3$~mm bridge. The lab campaign therefore confirms the superconducting transition, copper shunting, and field suppression, while quantitative magnet sizing over $4.5$--$50$~K and $0$--$15$~T uses the full-width Hermes dataset in Section~\ref{subsec:ic_scaling}.
+\end{itemize}
+\FloatBarrier
 
 \subsection{Critical-Current Scaling Law \texorpdfstring{$I_c(T, B)$ and $T_{cs}(B, I)$}{Ic(T, B) and Tcs(B, I)} Model}
 \label{subsec:ic_scaling}
-\todo{Present the Hermes data-book lift factors (65~$\mu$m effective tape pitch, $I_c(77~\text{K, sf}) = 120$~A, $T_c = 92$~K), the 4-parameter analytical scaling law $L(T,B)$, fit accuracy (RMSE), and exact Newton inversion for $T_{cs}(B, I)$.}
+
+\paragraph{Reference REBCO tape architecture.}
+For full-scale magnet sizing, we adopt the commercial $4.0$~mm-wide REBCO coated conductor specified in the Faraday Factory Hermes Conductor Data Book (July 2025, pp.~4 and~29). Table~\ref{tab:hermes_tape_arch} lists its layer stack, which gives a nominal bare thickness of $55.6\,\mu\text{m}$ (mechanical strength $> 500$~MPa, critical strain $\ge 0.4\%$, minimum double-bend diameter $\le 10$~mm). Inside the vacuum-pressure-impregnated (VPI) soldered stacks of the VIPER-like CICC (Section~\ref{subsec:cicc_layout}), the tape is modeled with an effective stacked pitch of $65.0\,\mu\text{m}$ to allow $\sim 9.4\,\mu\text{m}$ per tape for solder and mechanical stacking clearance, while preserving the exact $2.5\,\mu\text{m}$ superconducting layer ($A_{\text{SC}} = 0.010~\text{mm}^2$/tape).
+
+\begin{table}[htbp]
+\centering
+\caption[Bare layer architecture of the Hermes REBCO tape]{Bare layer architecture of the reference $4.0 \pm 0.2$~mm Faraday Factory Hermes REBCO tape (Data Book, July 2025, pp.~4 and~29).}
+\label{tab:hermes_tape_arch}
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Layer & Material / deposition & Nominal thickness [$\mu$m] \\
+\midrule
+Top copper stabilizer & Electroplated Cu (surround) & $5.0$ \\
+Top silver cap & Sputtered Ag (HTS side) & $2.0$ \\
+Superconducting film & $\text{YBCO} + \text{Y}_2\text{O}_3$ nanoparticles (PLD) & $2.5$ \\
+Buffer stack & Sputter / IBAD / e-beam oxides & $0.1$ \\
+Structural substrate & Hastelloy C-276 (spec.\ $35$--$45\,\mu\text{m}$) & $40.0$ \\
+Back silver layer & Sputtered Ag (back side) & $1.0$ \\
+Bottom copper stabilizer & Electroplated Cu (surround) & $5.0$ \\
+\midrule
+\textbf{Total bare thickness} & \textbf{Nominal bare (65.0~$\mu$m stacked pitch)} & \textbf{55.6} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Hermes lift factors and analytical $I_c(T, B)$ law.}
+In magnet design, tape performance across temperature and field is expressed through the dimensionless \emph{lift factor}
+\begin{equation}
+    L(T, B) = \frac{I_c(T, B)}{I_c(77.3~\text{K},\,\text{sf})}, \qquad
+    I_c(T, B) = I_{c,77}\, L(T, B).
+    \label{eq:lift_factor_def}
+\end{equation}
+Faraday Factory quotes $I_{c,77} = 100$--$200$~A for $4.0$~mm tapes; we adopt a conservative baseline of $I_{c,77} = 120$~A together with the recommended minimum lift-factor table (Data Book, p.~22: 101 points over $T \in [4.2,\,77.3]$~K and $B \in [0,\,20]$~T). These values correspond to a magnetic field perpendicular to the tape face ($B \parallel c$), which is the most conservative (minimum-$I_c$) orientation in REBCO coated conductors.
+
+Using the raw lookup table directly is not sufficient for transient magnet simulations because the Hermes data above $20$~K stop at $8$~T, whereas our solenoid reaches $15$~T and the cooling solver must evaluate $I_c(T, B)$ smoothly above $20$~K. We therefore fit all 101 Hermes points with a four-parameter analytical scaling law anchored at $T_c = 92.0$~K:
+\begin{equation}
+    L(T, B) = L_0\, t^{\alpha} \left(1 + \frac{B}{B_{00}\, t^{\alpha}}\right)^{-\beta},
+    \qquad t = 1 - \frac{T}{T_c}.
+    \label{eq:hermes_scaling}
+\end{equation}
+At $B = 0$, Eq.~\eqref{eq:hermes_scaling} reduces to the self-field power decay $L_0 t^{\alpha}$. At $B > 0$, the bracket acts as a Kim-like field-suppression term whose characteristic field $B_0(T) = B_{00} t^{\alpha}$ shrinks toward zero as $T \to T_c$, reproducing the faster field degradation at higher temperatures. Nonlinear relative least-squares fitting over the full dataset gives $L_0 = 17.210$, $\alpha = 1.545$, $\beta = 0.652$, and $B_{00} = 0.8434$~T.
+
+Figure~\ref{fig:hermes_lift_fit} compares the analytical curves with the Hermes table. The global relative RMSE over all 101 points ($4.2$--$77.3$~K) is $4.60\%$ (largest residual $15.5\%$ at $77.3$~K, $1$~T, far outside our operating range). Inside the magnet operating window ($T \le 40$~K, 62 points), the RMSE drops to $3.78\%$ (max error $8.44\%$). At the provisional sizing point ($20$~K, $15$~T), the law gives $L = 1.376$ and $I_c = 165.15$~A per $4.0$~mm tape.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{hermes_lift_fit.png}
+    \caption[Hermes Data Book vs.\ analytical $I_c(T, B)$ scaling law]{Comparison between the Hermes Data Book minimum lift factors ($B \parallel c$, markers) and the 4-parameter analytical scaling law (solid lines) for a $4.0$~mm tape with $I_{c,77} = 120$~A.}
+    \label{fig:hermes_lift_fit}
+\end{figure}
+
+\paragraph{Exact Newton inversion for $T_{cs}(B, I)$.}
+The current-sharing temperature $T_{cs}(B, I)$ is the temperature at which the tape critical current drops to the transport current, $I_c(T_{cs}, B) = |I|$; above $T_{cs}$, excess current is forced into the copper stabilizer and Joule heating begins. Because Eq.~\eqref{eq:hermes_scaling} decreases strictly with $T$ for every $B \ge 0$, $T_{cs}(B, I)$ is unique. Defining the log variable $u = \ln(t^{\alpha})$ converts $I_c(T_{cs}, B) = |I|$ into
+\begin{equation}
+    h(u) = (1 + \beta)\,u - \beta \ln\!\left(e^{u} + \frac{B}{B_{00}}\right)
+    - \ln\!\left(\frac{|I|}{I_{c,77}\, L_0}\right) = 0,
+    \label{eq:tcs_newton}
+\end{equation}
+after which $T_{cs} = T_c\,(1 - e^{u/\alpha})$. Since the derivative $h'(u) = 1 + \beta (B / B_{00}) / (e^{u} + B / B_{00})$ is strictly bounded in $[1,\,1 + \beta]$, Newton's method converges quadratically to machine precision ($|\Delta u| < 10^{-13}$) in roughly 6 iterations, with a verified round-trip error $|T_{cs}(15~\text{T},\,I_c(T, 15~\text{T})) - T| \le 7.1 \times 10^{-15}$~K over $4.2$--$60$~K.
+
+Figure~\ref{fig:hermes_tcs_surface} plots $T_{cs}(B, I_{\text{tape}})$ across field and current load. For the reference $4 \times 76$ ($304$-tape) CICC at $I_{\text{op}} = 50$~kA ($164.5$~A/tape) and peak field $B_{\text{peak}} = 14.99$~T, Eq.~\eqref{eq:tcs_newton} yields $T_{cs} = 20.13$~K. To keep the required $5.0$~K margin ($\Delta T_{cs} \ge 5.0$~K), the solid conductor temperature at the peak-field turn must therefore remain at or below $15.13$~K throughout the pulse.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{hermes_tcs_surface.png}
+    \caption[Newton-inverted current-sharing temperature $T_{cs}(B, I_{\text{tape}})$]{Current-sharing temperature $T_{cs}(B, I_{\text{tape}})$ obtained by exact Newton inversion of Eq.~\eqref{eq:hermes_scaling}, highlighting the nominal $50$~kA / $304$-tape operating curve and the $5.0$~K margin ceiling at $B_{\text{peak}} = 14.99$~T.}
+    \label{fig:hermes_tcs_surface}
+\end{figure}
 
 % ==========================================================================
 % 3. CICC CONDUCTOR SIZING AND SOLENOID ELECTROMAGNETIC DESIGN
@@ -286,36 +428,103 @@ Finally, the synchronized electromagnetic state feeds two downstream activities:
 
 \subsection{VIPER-Like Stacked-Slot CICC Layout and Cross-Sectional Breakdown}
 \label{subsec:cicc_layout}
-\todo{Motivate the selected $4\times 76$ (304-tape, 65~$\mu$m) VIPER-like CICC inside the 27.7~mm OD / 2.0~mm SS jacket with 7.0~mm central He channel and 1.0~mm/side glass--polyimide + VPI turn insulation (2.0~mm turn-to-turn and pancake-to-pancake, 29.7~mm winding pitch). Explain \textbf{why electrical turn insulation is mandatory for pulsed operation}: unlike steady-state non-insulated (NI) TF coils, ramping at $\mathrm{d}I/\mathrm{d}t = \pm 0.2$~kA/s induces a terminal voltage $V = L\,\mathrm{d}I/\mathrm{d}t \approx 17.95$~V (and much higher voltages during quench fast discharge), which would otherwise drive radial turn-to-turn bypass currents, charging delays, and severe Joule heating (following ITER CS glass--polyimide + VPI practice, Libeyre et al.\ 2009). Discuss corner-aware copper-wall clearances and bare vs.\ insulated cross-sectional areas (Table~\ref{tab:conductor_geometry}).}
+
+\paragraph{Conductor architecture and sizing.}
+To sustain high electromagnetic loads at $I_{\text{op}} = 50$~kA and $B_{\text{peak}} = 15$~T while providing robust stabilization and forced-flow cooling, we adopt a VIPER-like stacked-slot Cable-In-Conduit Conductor (CICC). The cable consists of a solid OFHC copper former ($\text{RRR} = 100$) with symmetric radial slots housing stacked REBCO tapes, a central circular supercritical-helium channel ($7.0$~mm ID), and a circular stainless-steel structural jacket ($27.7$~mm OD, $2.0$~mm wall thickness, $23.7$~mm inner bore).
+
+At the provisional sizing point ($20$~K, $15.0$~T), one $4.0$~mm Hermes tape carries $I_c = 165.15$~A (Section~\ref{subsec:ic_scaling}), so meeting $50$~kA requires at least $\lceil 50\,000 / 165.15 \rceil = 303$ tapes. Screening $N_{\text{slots}} \in \{4, 6, 8\}$ selects the classic 4-slot layout with $76$ tapes per slot ($304$ tapes total), yielding $I_c(20~\text{K}, B_{\text{peak}}) = 50.22$~kA and $T_{cs}(14.993~\text{T}, 50~\text{kA}) = 20.13$~K. Inside the $23.7$~mm jacket bore, the $7.0$~mm central channel occupies $A_{\text{He}} / A_{\text{int}} = 8.72\%$ of the internal area---well within the $5$--$20\%$ range of solid-former VPI VIPER conductors (Hartwig et al., 2020, $\sim 8.7\%$), where molten solder fills the slot spaces rather than leaving the $30$--$40\%$ interstitial void fraction typical of braided $\text{Nb}_3\text{Sn}$ CICCs.
+
+\paragraph{Effective stacked tape pitch ($65~\mu\text{m}$) and VPI solder.}
+In VIPER and PIT-VIPER cables, vacuum-pressure impregnation (VPI) with molten solder performs three essential functions (Hartwig et al., 2020; Sanabria et al., 2024): (i)~mechanically locking the tape stacks into a monolithic block against large $I \times B$ Lorentz loads, (ii)~providing low-resistance electrical contact between tapes and the copper former for current sharing and compact joints, and (iii)~maintaining continuous thermal conduction from the superconducting stacks to the copper stabilizer.
+
+Because molten solder penetrates between adjacent tapes---forming $\sim 5$--$15~\mu\text{m}$ inter-tape layers visible in SEM cross-sections (Hartwig et al., 2020, Fig.~4)---the 76-tape stack height ($h = 4.94$~mm, width $w = 4.00$~mm) is modeled with an effective pitch of $65.0~\mu\text{m}$: $55.6~\mu\text{m}$ bare Hermes tape (Section~\ref{subsec:ic_scaling}) plus $\sim 9.4~\mu\text{m}$ per interface for solder and stacking clearance. For superconducting cross-section and thermal-mass accounting, the exact bare Hermes layer thicknesses ($2.5~\mu\text{m}$ REBCO, $10~\mu\text{m}$ Cu, $40~\mu\text{m}$ Hastelloy) are retained. Note that the $\sim 100~\mu\text{m}$ tape thicknesses reported in some other VIPER studies (e.g., Wiseman et al., 2025) correspond to custom thick-copper stabilizer variants ($\sim 20$--$28~\mu\text{m}$/side), which differ from the standard $5~\mu\text{m}$/side Hermes tape and would violate the 4-slot radial clearance at 76 tapes per slot.
+
+\paragraph{Mandatory turn electrical insulation for pulsed operation.}
+The outer stainless-steel jacket is wrapped with $1.0$~mm/side of glass--polyimide tape impregnated with epoxy (VPI), providing $2.0$~mm of turn-to-turn and pancake-to-pancake insulation and setting the winding pitch to $29.7$~mm (following ITER Central Solenoid pulsed-CICC practice; Libeyre et al., 2009). Unlike steady-state non-insulated (NI) toroidal-field coils, electrical turn insulation is mandatory in a pulsed solenoid: ramping at $\mathrm{d}I/\mathrm{d}t = \pm 0.20$~kA/s across the solenoid inductance $L_{\text{tot}} = 89.75$~mH (Section~\ref{subsec:dp_field_inductance}) induces a terminal voltage of $V = L_{\text{tot}}\,\mathrm{d}I/\mathrm{d}t \approx 17.95$~V (and far higher voltages during a quench fast discharge). Without turn insulation, this voltage would drive radial turn-to-turn bypass currents, causing charging delays and severe Joule heating.
+
+\paragraph{Corner-aware clearances and cross-sectional breakdown.}
+Each rectangular stack ($4.00 \times 4.94$~mm) is centered at the copper-annulus midpoint $r_c = \frac{1}{2}(R_{\text{He}} + R_{\text{j,in}}) = 7.675$~mm ($R_{\text{He}} = 3.50$~mm, $R_{\text{j,in}} = 11.85$~mm). Geometric feasibility is verified using exact corner-aware copper-wall clearances rather than centerline approximations:
+\begin{itemize}
+    \item \textbf{Helium-channel copper wall:} $t_{\text{He}} = (r_c - h/2) - R_{\text{He}} = 1.705~\text{mm} \ge 1.0~\text{mm}$;
+    \item \textbf{Jacket wall at stack outer corners:} $t_{\text{j}} = R_{\text{j,in}} - \sqrt{(r_c + h/2)^2 + (w/2)^2} = 1.510~\text{mm} \ge 1.0~\text{mm}$;
+    \item \textbf{Inter-slot copper web:} $t_{\text{web}} = 2\,\bigl[(r_c - h/2)\sin(\pi/4) - (w/2)\cos(\pi/4)\bigr] = 4.533~\text{mm} \ge 0.5~\text{mm}$.
+\end{itemize}
+Figure~\ref{fig:solenoid_geometry} (left) illustrates the resulting conductor cross-section, and Table~\ref{tab:conductor_geometry} lists the full area breakdown. The bare circular CICC spans $602.63~\text{mm}^2$, partitioned into $53.7\%$ net copper former ($323.63~\text{mm}^2$), $26.8\%$ stainless-steel jacket ($161.48~\text{mm}^2$), $13.1\%$ gross HTS stacks ($79.04~\text{mm}^2$, of which $3.04~\text{mm}^2$ or $0.50\%$ is REBCO), and $6.4\%$ central helium channel ($38.48~\text{mm}^2$). Adding the $1.0$~mm/side turn insulation contributes $90.16~\text{mm}^2$ ($13.0\%$ of the $692.79~\text{mm}^2$ insulated conductor cross-section).
+
+\input{tables/tab_conductor_geometry}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{solenoid_geometry.png}
-    \caption{Reference VIPER-like CICC cross-section ($4\times 76 = 304$ REBCO tapes, $27.7$~mm SS jacket + $1.0$~mm/side turn insulation) and solenoid winding geometry ($N_r = 9$, $N_z = 38$, 342 turns).}
+    \caption[VIPER-like CICC cross-section and solenoid winding geometry]{Reference VIPER-like CICC cross-section ($4\times 76 = 304$ REBCO tapes, $27.7$~mm SS jacket + $1.0$~mm/side turn insulation) and solenoid winding geometry ($N_r = 9$, $N_z = 38$, 342 turns).}
     \label{fig:solenoid_geometry}
 \end{figure}
+\FloatBarrier
 
 \subsection{Solenoid Winding Layout and Coupled Magnetic Field Map}
 \label{subsec:solenoid_bfield}
-\todo{Present the fixed-current winding sweep leading to $N_r = 9$, $N_z = 38$ ($342$ turns, 19 double pancakes, $NI = 17.10$~MA$\cdot$turns, $r_{\text{in}} = 0.50$~m, $r_{\text{out}} = 0.7673$~m, $H = 1.1286$~m), noting how the 1.0~mm/side turn insulation lowers engineering current density $J_{\text{eng}} = I/d^2$ by 13\% (requiring $N_z = 38$ instead of $32$ to recover $15$~T within the $1.50$~m height limit), and distinguishing background solenoid field from coupled conductor peak field $B_{\text{peak}} = 14.993$~T (Table~\ref{tab:solenoid_summary}).}
+
+\paragraph{Fixed-current winding sweep and insulation impact.}
+With the conductor pitch fixed at $d = 29.7$~mm and the transport current fixed at $I_{\text{op}} = 50.0$~kA, the solenoid winding is sized by sweeping discrete radial layer counts ($N_r \in [3, 18]$) and even axial layer counts ($N_z \ge 24$, ensuring an integer number of double pancakes) inside the prescribed $r_{\text{in}} = 0.500$~m bore and $H \le 1.50$~m height limit. Each candidate is ranked by its coupled peak field on the innermost near-equatorial conductor so that $B_{\text{peak}} \le 15.0$~T is approached closely without exceeding the limit.
+
+The sweep selects $N_r = 9$ radial layers and $N_z = 38$ axial layers ($19$ double pancakes, $342$ turns total), producing $NI = 17.100$~MA$\cdot$turns with an outer radius $r_{\text{out}} = 0.7673$~m (radial thickness $\Delta r = 0.2673$~m) and total height $H = 1.1286$~m (Figure~\ref{fig:solenoid_geometry}, right; Table~\ref{tab:solenoid_summary}). Adding $1.0$~mm/side of turn insulation raises the winding pitch from $27.7$~mm to $29.7$~mm and lowers the engineering current density $J_{\text{eng}} = I_{\text{op}} / d^2$ by $13.0\%$ (from $65.16$ to $56.68~\text{A/mm}^2$). To recover the $15$~T peak field at $N_r = 9$, the solenoid therefore requires $N_z = 38$ layers instead of $32$ uninsulated layers, while still leaving $0.37$~m of height margin below the $1.50$~m cap.
+
+\paragraph{Background field vs.\ coupled peak conductor field.}
+The axisymmetric solenoid field is computed by discretizing each turn into circular current loops ($2 \times 2$ filaments per stack across all $4$ slots) and summing their exact elliptic-integral contributions. Figures~\ref{fig:bfield_map_2d}--\ref{fig:bfield_axial_cut} show the resulting field distribution. The background axial field reaches $B_z = 12.70$~T at the bore center ($r = 0, z = 0$) and rises to $14.53$~T at the inner bore wall ($r = 0.50$~m, $z = 0$), before decreasing linearly through the winding thickness and reversing to $-2.86$~T outside $r_{\text{out}}$.
+
+To evaluate the true field experienced by the REBCO stacks without double counting a turn's own self-field, the coupled field solver samples a $5 \times 5$ grid over each of the four stacks ($100$ points per turn), sums the elliptic-integral field from all \emph{other} $341$ turns, and adds the local 2D Biot--Savart self-field of the cable ($10 \times 10$ filaments per stack; Figure~\ref{fig:bfield_conductor_vs_r}). At the limiting location---the bore-facing stack (stack~3) of the innermost equatorial turn ($r = 0.5050$~m, $z = \pm 14.85$~mm)---the external field from the remaining turns ($B_z = 13.676$~T, $B_r = 0.093$~T) adds constructively to the local cable self-field ($B_{z,\text{self}} = +1.316$~T). This produces a coupled peak conductor field of $B_{\text{peak}} = 14.993$~T, just below the $15.00$~T specification and $0.46$~T above the background bore maximum.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{solenoid_bfield.png}
-    \caption{Axisymmetric solenoid background magnetic field map and coupled peak conductor field ($B_{\text{peak}} = 14.993$~T at $I_{\text{op}} = 50$~kA).}
-    \label{fig:solenoid_bfield}
+    \includegraphics[width=0.80\textwidth]{bfield_map_2d.png}
+    \caption[Background solenoid $|B|(r, z)$ map and field lines]{Axisymmetric background magnetic-field magnitude $|B|(r, z)$ and field lines at $I_{\text{op}} = 50$~kA, with the winding cross-section (dashed cyan) and coupled peak location ($14.99$~T).}
+    \label{fig:bfield_map_2d}
 \end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\textwidth]{bfield_conductor_vs_r.png}
+    \caption[Coupled conductor $|B|$ distribution vs.\ radius]{Coupled magnetic field $|B|$ sampled across all HTS stacks of all $342$ turns (including local cable self-field), colored by axial distance $|z|$ from the mid-plane.}
+    \label{fig:bfield_conductor_vs_r}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\textwidth]{bfield_radial_cut.png}
+    \caption[Equatorial radial field profile $B_z(r, z=0)$]{Equatorial radial profile of the background axial field $B_z(r, z = 0)$ compared with the $15.0$~T limit and the coupled peak conductor field ($14.99$~T).}
+    \label{fig:bfield_radial_cut}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\textwidth]{bfield_axial_cut.png}
+    \caption[Axial field profile $B_z(z)$ on axis and inner bore]{Axial profile $B_z(z)$ along the symmetry axis ($r = 0$, max $12.70$~T) and the inner clear bore ($r = 50$~cm, max $14.53$~T), compared with the coupled conductor peak ($14.99$~T).}
+    \label{fig:bfield_axial_cut}
+\end{figure}
+\FloatBarrier
 
 \subsection{Equatorial Double-Pancake Field Profile and Inductance Matrix}
 \label{subsec:dp_field_inductance}
-\todo{Discuss the equatorial double pancake ($2 \times 9 = 18$ turns, $71.66$~m total length), radial field variation across turns/stacks, total series inductance ($L_{\text{tot}} = 89.752$~mH), stored magnetic energy ($112.190$~MJ), inductive ramp voltage ($V = L\,\mathrm{d}I/\mathrm{d}t \approx 17.95$~V motivating turn insulation), and positive-definiteness check.}
+
+\paragraph{Equatorial double-pancake field profile.}
+The equatorial double pancake occupies the two central axial rows of the solenoid (layers 19 and 20, at $z = \pm 14.85$~mm), comprising $2 \times 9 = 18$ turns with a total conductor length of $L_{\text{DP}} = 71.66$~m ($35.83$~m per single pancake; Table~\ref{tab:solenoid_summary}). By mid-plane symmetry, both axial rows see identical coupled field distributions (Figure~\ref{fig:double_pancake_field}).
+
+Moving radially outward from turn~1 ($r = 51.5$~cm) to turn~7 ($r = 69.3$~cm), the peak coupled field per turn decreases nearly linearly by $\sim 1.92$~T per radial layer, from $14.99$~T down to $3.42$~T. Within each turn, the $5 \times 5$ stack grid also resolves a $\sim 3.1$~T bore-to-back field gradient across the conductor cross-section. At turn~8 ($r = 72.3$~cm), the axial background field crosses zero ($B_{z,\text{mean}} = -0.06$~T), so the peak field hits its minimum ($1.62$~T), governed mainly by the cable's own self-field. At the outermost turn~9 ($r = 75.2$~cm), the negative external return flux ($B_{z,\text{mean}} = -2.00$~T) causes the peak field magnitude to rebound to $3.60$~T. This strong radial field gradient directly motivates placing the helium cooling inlet at the high-field innermost turn (Section~\ref{sec:cooling}).
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{double_pancake_field.png}
-    \caption{Coupled magnetic field distribution across the turns and HTS stacks of the equatorial double pancake.}
+    \caption[Maximum sampled coupled $|B|$ per turn in the equatorial double pancake]{Maximum sampled coupled magnetic field $|B|$ in each of the $9 \times 2 = 18$ CICC turns of the equatorial double pancake (axial layers 19 and 20, $I_{\text{op}} = 50$~kA).}
     \label{fig:double_pancake_field}
 \end{figure}
+
+\paragraph{Turn-to-turn inductance matrix and stored energy.}
+The full $342 \times 342$ mutual-inductance matrix $\mathbf{L}$ is built with the same distributed circular-filament discretization ($2 \times 2$ filaments per stack, $16$ filaments per turn). Off-diagonal pairs use Maxwell's elliptic-integral mutual inductance, while diagonal filament self-inductances use the uniform-current loop formula $L_{\text{self},i} = \mu_0 R_i \bigl[\ln(8 R_i / r_{\text{eq}}) - 7/4\bigr]$ to avoid singularities.
+
+Summing all matrix entries gives a total series inductance of $L_{\text{tot}} = \sum_{i,j} L_{ij} = 89.752$~mH (with individual turn self-inductances ranging from $2.77$ to $4.40~\mu\text{H}$ from inner to outer radius; Table~\ref{tab:solenoid_summary}). At $I_{\text{op}} = 50.0$~kA, the solenoid stores $E_{\text{mag}} = \frac{1}{2} L_{\text{tot}} I_{\text{op}}^2 = 112.190$~MJ of magnetic energy, and ramping at $\mathrm{d}I/\mathrm{d}t = \pm 0.20$~kA/s induces a terminal voltage of $V = L_{\text{tot}}\,\mathrm{d}I/\mathrm{d}t = 17.95$~V---directly motivating the $1.0$~mm/side turn electrical insulation adopted in Section~\ref{subsec:cicc_layout}. Finally, $\mathbf{L}$ is verified to be symmetric and strictly positive definite, with eigenvalues spanning $\lambda_{\min} = 5.14 \times 10^{-7}$~H to $\lambda_{\max} = 2.72 \times 10^{-4}$~H, confirming physical magnetic-energy positivity for any current distribution across the turns.
+
+\input{tables/tab_solenoid_summary}
+\FloatBarrier
 
 % ==========================================================================
 % 4. TRANSIENT AC LOSSES OVER THE PULSED OPERATING SCENARIO
@@ -334,9 +543,12 @@ Finally, the synchronized electromagnetic state feeds two downstream activities:
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{double_pancake_ac_loss.png}
-    \caption{Transient AC-loss power waveforms, integrated cycle energy partition, and radial per-turn loss distribution in the equatorial double pancake.}
+    \caption[Double-pancake transient AC-loss waveforms and radial distribution]{Transient AC-loss power waveforms, integrated cycle energy partition, and radial per-turn loss distribution in the equatorial double pancake.}
     \label{fig:double_pancake_ac_loss}
 \end{figure}
+
+\input{tables/tab_ac_loss_summary}
+\FloatBarrier
 
 % ==========================================================================
 % 5. 1D TRANSIENT HELIUM COOLING AND OPERATING-POINT SELECTION
@@ -355,20 +567,23 @@ Finally, the synchronized electromagnetic state feeds two downstream activities:
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{cooling_operating_point_analysis.png}
-    \caption{Parametric cryogenic operating-point analysis for the equatorial double pancake: $\dot{m}_{\min}(T_{\text{in}}, P_{\text{in}})$ map, cryoplant power trade-off, Carnot penalty and CICC heat capacity, and multi-cable co-design comparison.}
+    \caption[Parametric cryogenic operating-point analysis]{Parametric cryogenic operating-point analysis for the equatorial double pancake: $\dot{m}_{\min}(T_{\text{in}}, P_{\text{in}})$ map, cryoplant power trade-off, Carnot penalty and CICC heat capacity, and multi-cable co-design comparison.}
     \label{fig:cooling_tradeoff_2d}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{cooling_cryo_cost_pareto.png}
-    \caption{Cryogenic cost--performance Pareto front highlighting the $13$~K / $10$~bar operating point and percentage power savings relative to a $4.5$~K / $5$~bar baseline.}
+    \caption[Cryogenic cost--performance Pareto front]{Cryogenic cost--performance Pareto front highlighting the $13$~K / $10$~bar operating point and percentage power savings relative to a $4.5$~K / $5$~bar baseline.}
     \label{fig:cooling_pareto}
 \end{figure}
 
 \subsection{Nominal Thermal-Hydraulic Performance and Co-Design Discussion}
 \label{subsec:cooling_nominal}
 \todo{Discuss transient temperature profiles, minimum margin $\Delta T_{cs,\min} = 5.008$~K at $s = 3.03$~m, $t = 250$~s, peak solid/jacket/helium temperatures ($\sim 21.4$~K), pressure drop ($18.15$~mbar), turbulent regime ($\mathrm{Re} > 5.1\times 10^4$), and energy balance (Table~\ref{tab:cooling_summary}).}
+
+\input{tables/tab_cooling_summary}
+\FloatBarrier
 
 % ==========================================================================
 % 6. NUMERICAL VERIFICATION
@@ -387,16 +602,5 @@ Finally, the synchronized electromagnetic state feeds two downstream activities:
 \label{sec:conclusions}
 
 \todo{Summarize the final $4\times 76$ VIPER-like CICC and $13$~K / $10$~bar cooling design, margins achieved against all project specifications, and modeling limitations / future work (including experimental validation of full-scale CICC AC losses and forced-flow SHe cooling against test-facility data, inter-pancake joints, and 3D current redistribution).}
-
-% ==========================================================================
-% APPENDIX: AUTO-GENERATED DESIGN TABLES (live link to report_tables.tex)
-% ==========================================================================
-\clearpage
-\appendix
-\section{Reference Design Summary Tables}
-\label{app:design_tables}
-
-% Automatically synchronized with main.py (no manual copy-paste needed):
-\input{../report_tables}
 
 \end{document}

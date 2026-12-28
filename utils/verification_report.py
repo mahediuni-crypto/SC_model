@@ -201,7 +201,7 @@ def export_verification_latex(
         "% via utils/verification_report.py. Requires \\usepackage{booktabs}.",
         "\\begin{table}[htbp]",
         "\\centering",
-        "\\caption{Summary of numerical verification checks across conductor geometry, "
+        "\\caption[Summary of numerical verification checks]{Summary of numerical verification checks across conductor geometry, "
         "transient AC-loss, and 1D supercritical-helium cooling solvers.}",
         "\\label{tab:verification_summary}",
         "\\resizebox{\\textwidth}{!}{%",
